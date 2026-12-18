@@ -14,7 +14,7 @@ The runtime needs PHP 8.4+, PDO and a driver for MySQL/MariaDB, PostgreSQL or SQ
 - Extend `Freshsauce\Model\Model` directly or [generate a base class](docs/generation.md) from a table. Keep your [package methods](docs/extending.md) in a subclass so regeneration preserves them.
 - Map columns to PHP values with `#[CastColumn]`, cast maps, backed enums and custom converters.
 - Set [model defaults](docs/models.md#application-defaults), inspect pending edits and original values, validate writes and configure automatic timestamps.
-- Query with finders, ordering and counters, or use parameterised SQL for joins and reports.
+- Query with finders, ordering and counters, [stream models](docs/queries.md#streaming-records) one at a time, or use parameterised SQL for joins and reports.
 - Give PHPStan property and finder types with [handwritten PHPDoc](docs/casts.md#attributes-and-phpstan) or generated declarations. Run [`model-generate --check`](docs/generation.md#check-for-drift-in-ci) in CI to catch stale generated models.
 
 Each model maps to one table with a single primary key. Your package or host application manages schema migrations. A typed query builder and batched relationship loading are [planned](ROADMAP.md).
@@ -68,12 +68,13 @@ $loaded->getDirty();          // ['name' => 'Science Fiction']
 | Task | Guide |
 | --- | --- |
 | Build a PHP package on this ORM | [Extension points, domain methods and validation](docs/extending.md) |
+| Give a coding agent the ORM conventions | [Use the bundled Agent Skill](docs/agents.md) |
 | Connect to a database | [Drivers, connection sharing and schema caches](docs/connections.md) · [PostgreSQL quick start](docs/quick-start.md) |
 | Define a model | [Tables, primary keys and field mapping](docs/models.md) · [Generate a typed base class](docs/generation.md) · [Check for drift in CI](docs/generation.md#check-for-drift-in-ci) |
 | Type properties or upgrade | [Casts, attributes, PHPStan and migration notes](docs/casts.md) |
 | Read or change rows | [Persistence, change tracking, transactions and timestamps](docs/records.md) |
-| Filter and order results | [Finders, counters and SQL](docs/queries.md) |
+| Filter, order or stream results | [Finders, streaming, counters and SQL](docs/queries.md) |
 | Look up a method | [API reference](docs/api-reference.md) · [Guide index](docs/guide.md) · [Examples](EXAMPLE.md) |
 | Develop and test the ORM | [Repository and test setup](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) |
 
-For each PR that changes public behaviour, update the relevant guide under `docs/` and check the overview, links and runnable example here. Keep proposals in the roadmap.
+For each PR that changes public behaviour, update the relevant guide under `docs/` and check the overview, links, runnable example and [agent guidance](docs/agents.md#maintaining-the-skill). Keep proposals in the roadmap.

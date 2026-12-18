@@ -28,6 +28,7 @@ Before opening a pull request:
 - Run PHPStan and the formatting check.
 - Update documentation when API behavior, setup, or migration guidance changes.
 - For each PR that changes public behaviour, update the relevant guide under `docs/` and check the README against the public API, Composer requirements and CI matrix. Include a runnable example for new features. Keep proposed APIs in the roadmap.
+- [Check the Agent Skill](docs/agents.md#maintaining-the-skill) when a convention, recommended workflow or guide location changes.
 
 When opening a pull request:
 

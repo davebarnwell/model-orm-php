@@ -444,6 +444,18 @@ class CategoryTest extends TestCase
         self::assertSame([123 => 'after'], $category->getDirty());
     }
 
+    public function testOriginalValuesDetachReferencesInRestoredRecords(): void
+    {
+        $name = 'Before';
+        $record = new App\Model\Category();
+        $record->__unserialize(['data' => ['name' => &$name]]);
+        $record->clearDirtyFields();
+
+        $name = 'After';
+        self::assertSame('Before', $record->getOriginal('name'));
+        self::assertSame(['name' => 'After'], $record->getDirty());
+    }
+
     public function testNestedJsonChangesDoNotMutateOriginalValues(): void
     {
         $category = new TypedCategory(['meta_object' => (object) ['details' => (object) ['label' => 'old']]]);
@@ -731,6 +743,63 @@ class CategoryTest extends TestCase
         $statement = App\Model\Category::deleteAllWhere('name = ?', ['Alpha']);
         self::assertSame(1, $statement->rowCount());
         self::assertSame(0, App\Model\Category::count());
+    }
+
+    public function testStreamKeepsItsPlaceAcrossNestedReadsOfTheSameQuery(): void
+    {
+        $query = 'code > :minimum ORDER BY code';
+        $rows = CatalogueCategory::streamWhere($query, ['minimum' => 1]);
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, 'A'), (2, 'B'), (3, 'C')");
+
+        $labels = [];
+        foreach ($rows as $index => $row) {
+            $labels[] = $row->label();
+            if ($index === 0) {
+                self::assertSame(2, $row->code);
+                self::assertSame(2, $row->getOriginal('code'));
+                self::assertFalse($row->isDirty());
+                $nested = CatalogueCategory::streamWhere($query, ['minimum' => 2]);
+                self::assertSame(['C'], array_column(iterator_to_array($nested), 'name'));
+                self::assertSame([], CatalogueCategory::fetchAllWhere($query, ['minimum' => 3]));
+            }
+        }
+        self::assertSame(['B', 'C'], $labels);
+    }
+
+    public function testStreamOnlyCastsRowsAsTheyAreRequested(): void
+    {
+        TypedCategory::execute("INSERT INTO casted_categories (status, is_active) VALUES ('draft', ?), ('invalid', ?)", [false, false]);
+        $rows = TypedCategory::streamWhere('is_active = ? ORDER BY id', [false]);
+        self::assertSame(CategoryStatus::Draft, $rows->current()->status);
+
+        $this->expectException(ModelException::class);
+        $this->expectExceptionMessage('[status]');
+        $rows->next();
+    }
+
+    public function testUnbufferedStreamReleasesTheConnectionBetweenReads(): void
+    {
+        if (self::$driverName !== 'mysql') {
+            self::markTestSkipped('Requires unbuffered PDO MySQL queries.');
+        }
+        $db = CatalogueCategory::$_db;
+        self::assertNotNull($db);
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, 'A'), (2, 'B')");
+        CatalogueCategory::refreshTableMetadata();
+        $buffered = $db->getAttribute(Pdo\Mysql::ATTR_USE_BUFFERED_QUERY);
+        $db->setAttribute(Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, false);
+        try {
+            foreach (CatalogueCategory::streamWhere() as $row) {
+                self::assertNotNull($row->code);
+                break;
+            }
+            self::assertSame(2, CatalogueCategory::count());
+            self::assertTrue(CatalogueCategory::existsWhere('code = ?', [2]));
+            self::assertSame('A', CatalogueCategory::first()?->label());
+            self::assertSame(2, iterator_count(CatalogueCategory::streamWhere()));
+        } finally {
+            $db->setAttribute(Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, $buffered);
+        }
     }
 
     public function testModelSubclassesCanShareTheInheritedConnection(): void

@@ -27,6 +27,24 @@ Rules:
 - `fetchOneWhere()` returns `null` when nothing matches
 - `fetchAllWhere()` returns an array of model instances
 
+### Streaming records
+
+Use `streamWhere()` for exports or other jobs that can process one record at a time. It accepts the same fragment and parameters as `fetchAllWhere()`. Omit both to read the whole table.
+
+```php
+foreach (Category::streamWhere('id > ? ORDER BY id', [0]) as $category) {
+    echo $category->id, ' ', $category->name, PHP_EOL;
+}
+```
+
+The query starts on first iteration. Each step yields an instance of the calling model with its casts and original values, so PHPStan infers `Category` here. Run the method again for a second pass. The ORM keeps no list of earlier models. Collecting the results with `iterator_to_array()` or storing them yourself uses memory proportional to the rows you retain.
+
+Each stream owns a separate PDO statement. A nested query with the same SQL leaves the outer stream in place on SQLite, PostgreSQL and buffered MySQL/MariaDB. Avoid a query per row for related data. Use a join or fetch related rows in batches.
+
+PDO may still buffer the database result. For MySQL/MariaDB, the host can set `Pdo\Mysql::ATTR_USE_BUFFERED_QUERY => false` in the [connection options](connections.md#connecting-to-the-database). In this mode, finish or release the stream before issuing another statement on that connection. Use a separate connection for concurrent reads.
+
+The cursor closes when the generator finishes, fails during hydration or is released. A `break` in the example releases the temporary generator. If you kept the generator in a variable, release the last reference with `unset($rows)` in a `finally` block when stopping early. Keep the model on the same connection and table throughout iteration.
+
 ### Existence and counting helpers
 
 ```php

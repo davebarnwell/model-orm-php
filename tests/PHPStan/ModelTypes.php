@@ -18,6 +18,11 @@ function modelTypes(TypedCategory $category): void
     assertType('Tests\Fixtures\CatalogueCategory|null', CatalogueCategory::findOneByCode(42));
     assertType('list<Tests\Fixtures\CatalogueCategory>', CatalogueCategory::findByName(['Books']));
     assertType('int', CatalogueCategory::countByName('Books'));
+    foreach (CatalogueCategory::streamWhere() as $index => $row) {
+        assertType('int', $index);
+        assertType('Tests\Fixtures\CatalogueCategory', $row);
+        assertType('int|null', $row->code);
+    }
     assertType('App\Model\CategoryStatus|null', $category->status);
     assertType('App\Model\CategoryRank|null', (new DefaultedCategory())->quantity);
     assertType('App\Model\DefaultedCategory|null', DefaultedCategory::first());
