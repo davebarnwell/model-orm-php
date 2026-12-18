@@ -19,7 +19,7 @@ For each phase, ask what another library could implement using the public API. K
 
 ## Architecture
 
-`Model` remains the entry point. `Internal\CastResolver` handles attribute discovery, converter reuse and enum conversion. `Internal\SqlDialect` handles quote selection, insert syntax and write limits. Both can be tested without a live database. `Internal\TableMetadata` isolates cached column names by PDO connection, model and table. See the [refresh guide](docs/guide.md#runtime-schema-changes) for runtime schema changes.
+`Model` remains the entry point. `Internal\CastResolver` handles attribute discovery, converter reuse and enum conversion. `Internal\SqlDialect` handles quote selection, insert syntax and write limits. Both can be tested without a live database. `Internal\TableMetadata` isolates cached column names by PDO connection, model and table. See the [refresh guide](docs/connections.md#runtime-schema-changes) for runtime schema changes.
 
 ## Proposed relationship queries
 

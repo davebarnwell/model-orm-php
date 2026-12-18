@@ -1,0 +1,135 @@
+# Querying records
+
+The examples use the [quick start model](../README.md#quick-start). Bind values with placeholders and keep SQL fragments under application control.
+
+## Query helpers
+
+For custom reads without dropping to raw SQL, use the `fetch...` helpers.
+
+### `fetchAllWhere()` and `fetchOneWhere()`
+
+```php
+$many = Category::fetchAllWhere(
+    'name IN (?, ?)',
+    ['Fiction', 'Fantasy']
+);
+
+$one = Category::fetchOneWhere(
+    'id = ? OR name = ?',
+    [1, 'Fiction']
+);
+```
+
+Rules:
+
+- pass only the SQL fragment that belongs to the right of `WHERE`
+- use PDO placeholders and a matching params array
+- `fetchOneWhere()` returns `null` when nothing matches
+- `fetchAllWhere()` returns an array of model instances
+
+### Existence and counting helpers
+
+```php
+$hasRows = Category::exists();
+$hasFiction = Category::existsWhere('name = ?', ['Fiction']);
+$matchingCount = Category::countAllWhere('name = ?', ['Fiction']);
+```
+
+### Ordered reads
+
+```php
+$alphabetical = Category::fetchAllWhereOrderedBy('name', 'ASC');
+$latest = Category::fetchOneWhereOrderedBy('id', 'DESC');
+```
+
+Rules:
+
+- `orderByField` must resolve to a real model field
+- direction must be `ASC` or `DESC`
+- `fetchAllWhereOrderedBy()` accepts an optional limit as the fifth argument
+
+Example with conditions and a limit:
+
+```php
+$recent = Category::fetchAllWhereOrderedBy(
+    'id',
+    'DESC',
+    'name <> ?',
+    ['Archived'],
+    10
+);
+```
+
+### `pluck()`
+
+```php
+$names = Category::pluck('name', '', [], 'name', 'ASC', 10);
+```
+
+`pluck()` returns an array of scalar column values instead of model objects.
+
+## Dynamic finder and counter methods
+
+Dynamic static methods are supported for simple single-column matching.
+
+Preferred camelCase forms:
+
+```php
+Category::findByName('Fiction');
+Category::findOneByName('Fiction');
+Category::firstByName(['Fiction', 'Fantasy']);
+Category::lastByName(['Fiction', 'Fantasy']);
+Category::countByName('Fiction');
+```
+
+Field names are resolved against real table columns, so this also works with snake_case columns:
+
+```php
+Category::findOneByUpdatedAt('2026-03-08 12:00:00');
+```
+
+Behavior:
+
+- scalar input generates `= ?`
+- array input generates `IN (?, ?, ...)`
+- empty arrays short-circuit without running SQL
+- unknown fields throw `UnknownFieldException`
+- unsupported dynamic method names throw `InvalidDynamicMethodException`
+
+Legacy snake_case methods still work for now:
+
+```php
+Category::find_by_name('Fiction');
+Category::count_by_name('Fiction');
+```
+
+Those calls emit `E_USER_DEPRECATED`. New code should use camelCase.
+
+## Raw SQL and PDO access
+
+Use `execute()` when you need full SQL control:
+
+```php
+$statement = Freshsauce\Model\Model::execute(
+    'SELECT * FROM categories WHERE id > ?',
+    [10]
+);
+
+$rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+```
+
+Notes:
+
+- `execute()` returns a `PDOStatement`
+- statements are prepared through PDO and cached by connection plus SQL string
+- statement caching stays isolated per connection, including subclasses with separate `$_db` properties
+
+## Utility helpers
+
+There are a few small helpers worth knowing about:
+
+- `createInClausePlaceholders([1, 2, 3])` returns `?,?,?`
+- `createInClausePlaceholders([])` returns `NULL`
+- `datetimeToMysqldatetime($value)` converts a timestamp or date string to `Y-m-d H:i:s`
+
+`datetimeToMysqldatetime()` treats invalid date strings as Unix epoch `0`, formatting the result in the PHP default timezone.

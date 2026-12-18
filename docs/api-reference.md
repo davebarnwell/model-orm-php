@@ -40,7 +40,7 @@ Optional. Defaults to `updated_at`. Set to a different column name to customise 
 
 ### `protected static array $_casts`
 
-Maps column names to `Cast` cases, legacy string aliases, backed enum classes or `AttributeCast<T>` classes. See the [cast table and examples](guide.md#attribute-casting). Datetimes are written in UTC. Nulls bypass conversion.
+Maps column names to `Cast` cases, legacy string aliases, backed enum classes or `AttributeCast<T>` classes. See the [cast table and examples](casts.md#attribute-casting). Datetimes are written in UTC. Nulls bypass conversion.
 
 ### `#[CastColumn(string $column, Cast|string $cast)]`
 
@@ -164,7 +164,7 @@ Returns the active PDO driver name.
 
 Clears the column list for the current PDO connection, model class and table name. Other cached lists remain available.
 
-Use this after runtime schema changes. For PostgreSQL tables outside `public`, [qualify the table name](guide.md#runtime-schema-changes). A refresh still looks up unqualified names in `public` regardless of `search_path`.
+Use this after runtime schema changes. For PostgreSQL tables outside `public`, [qualify the table name](connections.md#runtime-schema-changes). A refresh still looks up unqualified names in `public` regardless of `search_path`.
 
 ### `execute(string $query, array $params = []): PDOStatement`
 
@@ -382,7 +382,7 @@ Returns all rows for a single-column match.
 
 ### `validate(): bool`
 
-Deprecated in PHPDoc. Returns `true` by default. Migrate to `validateForSave()` using the [migration guide](guide.md#modernising-existing-models).
+Deprecated in PHPDoc. Returns `true` by default. Migrate to `validateForSave()` using the [migration guide](casts.md#modernising-existing-models).
 
 ### `validateForSave(): void`
 
