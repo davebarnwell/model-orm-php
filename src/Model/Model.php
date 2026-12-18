@@ -192,13 +192,15 @@ class Model
 
         $current = $this->__get($name);
         $previous = $this->original[$name];
-        if (is_object($current) && is_object($previous)) {
-            if ($current === $previous) {
-                return false;
-            }
-            return $this->prepareAttributeForDatabase($name, $current) !== $this->prepareAttributeForDatabase($name, $previous);
+        if ($current === $previous) {
+            return false;
         }
-        return $this->snapshotValue($name, $current) !== $previous;
+
+        // JSON snapshots are already encoded. Other casts retain their PHP values.
+        if (!in_array(self::castName($name), ['array', 'object'], true)) {
+            $previous = $this->prepareAttributeForDatabase($name, $previous);
+        }
+        return $this->prepareAttributeForDatabase($name, $current) !== $previous;
     }
 
     public function isDirty(?string $name = null): bool

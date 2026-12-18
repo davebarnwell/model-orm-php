@@ -514,7 +514,7 @@ $category->isDirty('name'); // false
 
 `isDirty()` checks for any changes. Reverting an edit removes it from `getDirty()` unless you called `markFieldDirty()`. A failed save retains both the originals and the pending edits. `clear()` discards the baseline. Automatic timestamps may still change during a save.
 
-JSON casts track nested edits by value. To edit an array property, copy it to a local variable, modify it and assign it back. Use immutable objects with custom converters and replace the value to edit it. The ORM compares replacements using their stored representation.
+JSON casts track nested edits by value. To edit an array property, copy it to a local variable, modify it and assign it back. Use immutable objects with custom converters and replace the value to edit it. The ORM compares replacements using their stored representation, including scalar and array conversions. For example, a converter that stores lowercase text treats `BOOK` and `book` as equivalent.
 
 Serialisation is supported:
 

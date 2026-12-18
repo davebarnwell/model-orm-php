@@ -492,6 +492,29 @@ class CategoryTest extends TestCase
         self::assertSame(['book'], TypedCategory::pluck('code'));
     }
 
+    public function testCustomScalarAndArrayCastsCompareStoredValues(): void
+    {
+        $category = new class (['name' => 'BOOK', 'meta_array' => ['red', 'blue']]) extends \Freshsauce\Model\Model {
+            protected static $_tableName = 'casted_categories';
+            protected static array $_casts = [
+                'name' => App\Model\LowercaseCast::class,
+                'meta_array' => App\Model\TagListCast::class,
+            ];
+        };
+        self::assertTrue($category->save());
+        $category->hydrate(['name' => 'book', 'meta_array' => ['blue', 'red']]);
+        self::assertSame([], $category->getDirty());
+        self::assertSame('BOOK', $category->getOriginal('name'));
+        self::assertSame(['red', 'blue'], $category->getOriginal('meta_array'));
+
+        $category->hydrate(['name' => 'NEW', 'meta_array' => ['green']]);
+        self::assertTrue($category->isFieldDirty('name'));
+        self::assertTrue($category->isFieldDirty('meta_array'));
+        self::assertTrue($category->save());
+        self::assertSame(['new'], $category::pluck('name'));
+        self::assertSame(['green'], $category::pluck('meta_array'));
+    }
+
     public function testLegacySerialisedDirtyFieldsStillWrite(): void
     {
         $category = $this->createCategory('Original');
