@@ -21,6 +21,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 
 ## [Creating and changing records](records.md)
 
+- [Guarded input, refresh and exceptions](record-helpers.md)
 - <a name="creating-records"></a>[Creating records](records.md#creating-records)
 - <a name="loading-records"></a>[Loading records](records.md#loading-records)
 - <a name="updating-records"></a>[Updating records](records.md#updating-records)

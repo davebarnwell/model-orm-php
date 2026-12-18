@@ -1,5 +1,7 @@
 # Creating and changing records
 
+For explicit control over input fields and exception-based writes, see [opt-in record helpers](record-helpers.md).
+
 The examples use the [quick start model](../README.md#quick-start).
 
 ## Creating records

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Tests\Fixtures\CatalogueCategory;
+use Tests\Fixtures\EditableCategory;
+use Freshsauce\Model\Exception\MassAssignmentException;
+use Freshsauce\Model\Exception\RecordNotFoundException;
 use App\Model\CategoryCode;
 use App\Model\CategoryRank;
 use App\Model\CategoryStatus;
@@ -800,6 +803,127 @@ class CategoryTest extends TestCase
         } finally {
             $db->setAttribute(Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, $buffered);
         }
+    }
+
+    public function testRecordHelpersApplyDefaultsCastsAndRefreshTheSameInstance(): void
+    {
+        $record = EditableCategory::create(['name' => 'Books']);
+        self::assertNotNull($record->id);
+        self::assertSame(CategoryStatus::Draft, $record->status);
+        self::assertTrue($record->is_active);
+        $record->fill(['status' => 'published'])->saveOrFail();
+        $loaded = EditableCategory::getByIdOrFail($record->id);
+        self::assertSame(CategoryStatus::Published, $loaded->status);
+        $loaded->fill(['name' => null])->saveOrFail();
+        $record->name = 'Local change';
+        self::assertSame($record, $record->refresh());
+        self::assertNull($record->name);
+        self::assertFalse($record->isDirty());
+        self::assertSame(CategoryStatus::Published, $record->getOriginal('status'));
+    }
+
+    public function testFillRejectsTheEntireInputWhenOneFieldIsGuarded(): void
+    {
+        $record = EditableCategory::create(['name' => 'Original']);
+        foreach (['is_active', 'isActive', 'unknown', 'id'] as $field) {
+            try {
+                $record->fill(['name' => 'Changed', $field => false]);
+                self::fail("Accepted guarded field $field");
+            } catch (MassAssignmentException) {
+                self::assertSame('Original', $record->name);
+                self::assertFalse($record->isDirty());
+            }
+        }
+    }
+
+    public function testCreateCannotOverwriteAnExistingRowWithASuppliedKey(): void
+    {
+        $record = EditableCategory::create(['name' => 'Original']);
+        self::assertNotNull($record->id);
+        try {
+            EditableCategory::create(['name' => 'Changed', 'id' => $record->id]);
+            self::fail('Accepted a primary key');
+        } catch (MassAssignmentException) {
+            self::assertSame('Original', EditableCategory::getByIdOrFail($record->id)->name);
+            self::assertSame(1, EditableCategory::count());
+        }
+    }
+
+    public function testRefreshUsesCustomKeysAndLeavesEditsIntactOnMissingRows(): void
+    {
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (0, 'First')");
+        $row = CatalogueCategory::getByIdOrFail(0);
+        CatalogueCategory::execute("UPDATE coded_categories SET name = 'Second' WHERE code = 0");
+        self::assertSame('Second', $row->refresh()->label());
+        $row->name = 'Local';
+        self::assertTrue($row->delete());
+        try {
+            $row->refresh();
+            self::fail('Refreshed a deleted row');
+        } catch (RecordNotFoundException) {
+            self::assertSame('Local', $row->name);
+            self::assertSame('Second', $row->getOriginal('name'));
+        }
+        $this->expectException(ModelException::class);
+        $row->saveOrFail();
+    }
+
+    public function testFillRequiresExplicitPermissionEvenForKnownColumns(): void
+    {
+        $this->expectException(MassAssignmentException::class);
+        (new CatalogueCategory())->fill(['name' => 'Unlisted']);
+    }
+
+    public function testFillRollsBackEarlierAssignmentsOnCastFailure(): void
+    {
+        $record = EditableCategory::create(['name' => 'Stored']);
+        $record->name = 'Pending';
+        try {
+            $record->fill(['name' => 'Rejected', 'status' => 'invalid']);
+            self::fail('Accepted an invalid enum');
+        } catch (ModelException) {
+            self::assertSame(['name' => 'Pending'], $record->getDirty());
+            self::assertSame('Stored', $record->getOriginal('name'));
+        }
+    }
+
+    public function testCreatePreservesValidationFailures(): void
+    {
+        $category = new #[Freshsauce\Model\Fillable('name')] class () extends App\Model\ValidatingCategory {
+            use Freshsauce\Model\RecordHelpers;
+        };
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Name is required');
+        $category::create(['name' => '']);
+    }
+
+    public function testFailedFillRestoresReferencedValues(): void
+    {
+        $name = 'Before';
+        $record = new EditableCategory();
+        $record->__unserialize(['data' => ['name' => &$name, 'status' => null]]);
+        try {
+            $record->fill(['name' => 'Rejected', 'status' => 'invalid']);
+            self::fail('Accepted an invalid enum');
+        } catch (ModelException) {
+            self::assertSame('Before', $name);
+            self::assertSame('Before', $record->name);
+        }
+    }
+
+    public function testPrimaryKeyIsGuardedEvenIfExplicitlyListed(): void
+    {
+        $category = new #[Freshsauce\Model\Fillable('code')] class () extends Tests\Fixtures\Generated\CodedCategoryBase {
+            use Freshsauce\Model\RecordHelpers;
+        };
+        $this->expectException(MassAssignmentException::class);
+        $category->fill(['code' => 0]);
+    }
+
+    public function testRefreshRequiresAKey(): void
+    {
+        $this->expectException(MissingDataException::class);
+        (new EditableCategory())->refresh();
     }
 
     public function testModelSubclassesCanShareTheInheritedConnection(): void
