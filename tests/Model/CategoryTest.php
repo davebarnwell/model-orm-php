@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Fixtures\CatalogueCategory;
 use App\Model\CategoryCode;
 use App\Model\CategoryRank;
 use App\Model\CategoryStatus;
@@ -14,6 +15,7 @@ use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\InvalidDynamicMethodException;
 use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\UnknownFieldException;
+use Freshsauce\Model\Generator\ModelGenerator;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -742,6 +744,28 @@ class CategoryTest extends TestCase
         self::assertSame('Shared connection', $reloaded->name);
     }
 
+    public function testGeneratedBaseMatchesTheLiveSchemaAndSupportsConsumerMethods(): void
+    {
+        $db = CatalogueCategory::$_db;
+        self::assertNotNull($db);
+        $generator = new ModelGenerator();
+        $source = $generator->generate($db, 'coded_categories', Tests\Fixtures\Generated\CodedCategoryBase::class);
+        self::assertStringEqualsFile(__DIR__ . '/../Fixtures/Generated/CodedCategoryBase.php', $source);
+
+        $category = new CatalogueCategory();
+        self::assertNull($category->code);
+        $category->code = 42;
+        self::assertTrue($category->insert(false, true));
+        $loaded = CatalogueCategory::findOneByCode(42);
+        self::assertNotNull($loaded);
+        self::assertSame(42, $loaded->code);
+        self::assertSame('Uncategorised', $loaded->label());
+        $loaded->name = 'Books';
+        self::assertTrue($loaded->save());
+        self::assertSame('Books', CatalogueCategory::findByName(['Books'])[0]->label());
+        self::assertSame(1, CatalogueCategory::countByCode(42));
+    }
+
     public function testCustomPrimaryKeyLifecycleWorksAcrossDrivers(): void
     {
         $category = new App\Model\CodedCategory([
@@ -799,6 +823,11 @@ class CategoryTest extends TestCase
         if (self::$driverName !== 'pgsql') {
             self::markTestSkipped('Schema-qualified table coverage is PostgreSQL-specific.');
         }
+
+        $db = App\Model\SchemaQualifiedCategory::$_db;
+        self::assertNotNull($db);
+        $source = (new ModelGenerator())->generate($db, 'orm_phase3.schema_categories', 'ReportingCategoryBase');
+        self::assertStringContainsString("protected static \$_tableName = 'orm_phase3.schema_categories';", $source);
 
         $category = new App\Model\SchemaQualifiedCategory([
             'name' => 'Namespaced category',

@@ -1,0 +1,35 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Freshsauce\Model\Generator\ModelGenerator;
+
+require $_composer_autoload_path ?? dirname(__DIR__) . '/vendor/autoload.php';
+
+$usage = "Usage: model-generate TABLE 'Namespace\\ModelBase'\nSet MODEL_ORM_DSN and optionally MODEL_ORM_USER and MODEL_ORM_PASS.\n";
+if (($argv[1] ?? null) === '--help') {
+    fwrite(STDOUT, $usage);
+    exit(0);
+}
+$dsn = getenv('MODEL_ORM_DSN');
+if (!isset($argv) || count($argv) !== 3 || $dsn === false || $dsn === '') {
+    fwrite(STDERR, $usage);
+    exit(2);
+}
+
+try {
+    $options = str_starts_with($dsn, 'sqlite:')
+        ? [Pdo\Sqlite::ATTR_OPEN_FLAGS => Pdo\Sqlite::OPEN_READONLY]
+        : [];
+    $user = getenv('MODEL_ORM_USER');
+    $pass = getenv('MODEL_ORM_PASS');
+    $db = new PDO($dsn, $user === false ? null : $user, $pass === false ? null : $pass, $options);
+    echo (new ModelGenerator())->generate($db, $argv[1], $argv[2]);
+} catch (PDOException) {
+    fwrite(STDERR, "Cannot inspect the database. Check the connection, driver and read permissions.\n");
+    exit(1);
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
+    exit(1);
+}

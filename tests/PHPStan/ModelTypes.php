@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\PHPStan;
 
+use Tests\Fixtures\CatalogueCategory;
 use App\Model\Category;
 use App\Model\DefaultedCategory;
 use App\Model\TypedCategory;
@@ -13,6 +14,10 @@ use function PHPStan\Testing\assertType;
 // Analysed by PHPStan only. No database connection is needed.
 function modelTypes(TypedCategory $category): void
 {
+    assertType('int|null', (new CatalogueCategory())->code);
+    assertType('Tests\Fixtures\CatalogueCategory|null', CatalogueCategory::findOneByCode(42));
+    assertType('list<Tests\Fixtures\CatalogueCategory>', CatalogueCategory::findByName(['Books']));
+    assertType('int', CatalogueCategory::countByName('Books'));
     assertType('App\Model\CategoryStatus|null', $category->status);
     assertType('App\Model\CategoryRank|null', (new DefaultedCategory())->quantity);
     assertType('App\Model\DefaultedCategory|null', DefaultedCategory::first());

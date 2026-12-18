@@ -12,6 +12,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 
 ## [Model configuration and field mapping](models.md)
 
+- [Generating typed models from a database](generation.md)
 - <a name="mental-model"></a>[Mental model](models.md#mental-model)
 - <a name="defining-a-model"></a>[Defining a model](models.md#defining-a-model)
 - <a name="how-field-mapping-works"></a>[How field mapping works](models.md#how-field-mapping-works)
