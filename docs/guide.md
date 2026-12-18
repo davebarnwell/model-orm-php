@@ -516,6 +516,8 @@ $category->isDirty('name'); // false
 
 JSON casts track nested edits by value. To edit an array property, copy it to a local variable, modify it and assign it back. Use immutable objects with custom converters and replace the value to edit it. The ORM compares replacements using their stored representation, including scalar and array conversions. For example, a converter that stores lowercase text treats `BOOK` and `book` as equivalent.
 
+For a JSON object cast, `getOriginal()` returns a detached object representing the stored JSON. An object implementing `JsonSerializable` can even emit a list, scalar or JSON null. In that case the snapshot implements `JsonSerializable` so assigning it back preserves the exact JSON shape. Database reads still require a JSON object for this cast. Choose `Cast::JsonArray` for lists or a custom converter for other representations.
+
 Serialisation is supported:
 
 - `serialize()` and `unserialize()` preserve values

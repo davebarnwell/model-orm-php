@@ -472,6 +472,33 @@ class CategoryTest extends TestCase
         self::assertEquals(TypedCategory::first()?->meta_object, $category->getOriginal('meta_object'));
     }
 
+    public function testRestoringJsonSerialisersPreservesNonObjectPayloads(): void
+    {
+        foreach ([['red', 'blue'], [], 'red', 0, false, null] as $payload) {
+            $metadata = new class ($payload) implements JsonSerializable {
+                public function __construct(private mixed $payload)
+                {
+                }
+
+                public function jsonSerialize(): mixed
+                {
+                    return $this->payload;
+                }
+            };
+            $category = new TypedCategory(['meta_object' => $metadata]);
+            self::assertTrue($category->save());
+            self::assertFalse($category->isDirty());
+            $original = $category->getOriginal('meta_object');
+            self::assertIsObject($original);
+            $category->meta_object = (object) ['changed' => true];
+            $category->meta_object = $original;
+            self::assertFalse($category->isDirty());
+            $category->markFieldDirty('meta_object');
+            self::assertTrue($category->save());
+            self::assertSame([json_encode($payload, JSON_THROW_ON_ERROR)], TypedCategory::pluck('meta_object', 'id = ?', [$category->id]));
+        }
+    }
+
     public function testRestoringJsonArrayPreservesNestedObjectsAndArrays(): void
     {
         $value = ['details' => (object) [], 'options' => ['colour' => 'red'], 'tags' => []];

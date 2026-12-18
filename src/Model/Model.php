@@ -11,6 +11,7 @@ use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\UnknownFieldException;
 use Freshsauce\Model\Internal\CastResolver;
+use Freshsauce\Model\Internal\JsonSnapshot;
 use Freshsauce\Model\Internal\SqlDialect;
 use Freshsauce\Model\Internal\TableMetadata;
 
@@ -235,7 +236,9 @@ class Model
     private function snapshotValue(string $field, mixed $value): mixed
     {
         if ((is_array($value) || is_object($value)) && in_array(self::castName($field), ['array', 'object'], true)) {
-            return $this->copyJsonValue($field, $value);
+            $copy = $this->copyJsonValue($field, $value);
+            // A list would otherwise be converted to an object with numeric keys on assignment.
+            return is_object($value) && !is_object($copy) ? new JsonSnapshot($copy) : $copy;
         }
         return $value;
     }
