@@ -19,6 +19,7 @@ class CastedCategory extends \Freshsauce\Model\Model
     protected static $_tableName = 'casted_categories';
 
     protected static array $_casts = [
+        'id' => 'integer',
         'quantity' => 'integer',
         'rating' => 'float',
         'is_active' => 'boolean',

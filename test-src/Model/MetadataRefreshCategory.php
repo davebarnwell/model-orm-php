@@ -11,5 +11,7 @@ namespace App\Model;
  */
 class MetadataRefreshCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'metadata_refresh_categories';
 }

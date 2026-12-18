@@ -12,6 +12,8 @@ namespace App\Model;
  */
 class DisabledTimestampCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'categories';
 
     protected static bool $_auto_timestamps = false;

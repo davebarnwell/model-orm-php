@@ -12,6 +12,8 @@ namespace App\Model;
  */
 class StrictCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'categories';
 
     protected static bool $_strict_fields = true;

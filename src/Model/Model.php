@@ -10,18 +10,20 @@ use Freshsauce\Model\Exception\InvalidDynamicMethodException;
 use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\UnknownFieldException;
+use Freshsauce\Model\Internal\CastResolver;
+use Freshsauce\Model\Internal\SqlDialect;
 
 /**
  * Model ORM
  *
  *
- *  A simple database abstraction layer for PHP 8.3+ with very minor configuration required
+ *  A simple database abstraction layer for PHP 8.4+ with very minor configuration required
  *
  * database table columns are auto detected and made available as public members of the class
  * provides CRUD, dynamic counters/finders on a database table
  * uses PDO for data access and exposes PDO if required
  * class members used to do the magic are preceeded with an underscore, be careful of column names starting with _ in your database!
- * requires php >=8.3
+ * requires php >=8.4
  *
  *
  * @property string $created_at optional datatime in table that will automatically get updated on insert
@@ -62,7 +64,7 @@ class Model
     protected static $_identifier_quote_character; // character used to quote table & columns names
 
     /**
-     * @var array
+     * @var array<class-string, list<string>>
      */
     private static $_tableColumns = array(); // columns in database table populated dynamically
     // objects public members are created for each table columns dynamically
@@ -108,22 +110,20 @@ class Model
     protected static ?string $_updated_at_column = 'updated_at';
 
     /**
-     * @var array<string, string> field cast map
+     * @var array<string, Cast|string> Field cast map. Prefer Cast cases to
+     *     the deprecated aliases double, real, json_array and json_object.
      */
     protected static array $_casts = [];
 
     /**
      * Model constructor.
      *
-     * @param array $data
+     * @param array<string, mixed> $data
      */
     public function __construct(array $data = [])
     {
-        static::getFieldnames(); // only called once first time an object is created
         $this->clearDirtyFields();
-        if (is_array($data)) {
-            $this->hydrate($data);
-        }
+        $this->hydrate($data);
     }
 
     /**
@@ -173,6 +173,7 @@ class Model
      */
     public function markFieldDirty(string $name): void
     {
+        $this->dirty ??= new \stdClass();
         $this->dirty->$name = true; // field became dirty
     }
 
@@ -185,7 +186,7 @@ class Model
      */
     public function isFieldDirty(string $name): bool
     {
-        return isset($this->dirty->$name) && ($this->dirty->$name == true);
+        return ($this->dirty->$name ?? false) === true;
     }
 
     /**
@@ -255,7 +256,7 @@ class Model
      * @param string $dsn
      * @param string $username
      * @param string $password
-     * @param array  $driverOptions
+     * @param array<int, mixed> $driverOptions
      *
      * @throws \PDOException
      * @throws ModelException
@@ -296,19 +297,12 @@ class Model
      */
     protected static function _detect_identifier_quote_character(): string
     {
-        switch (static::getDriverName()) {
-            case 'pgsql':
-            case 'sqlsrv':
-            case 'dblib':
-            case 'mssql':
-            case 'sybase':
-                return '"';
-            case 'mysql':
-            case 'sqlite':
-            case 'sqlite2':
-            default:
-                return '`';
-        }
+        return self::dialect()->identifierQuote();
+    }
+
+    private static function dialect(): SqlDialect
+    {
+        return new SqlDialect(static::getDriverName());
     }
 
     /**
@@ -320,11 +314,7 @@ class Model
      */
     protected static function getDriverName(): string
     {
-        $db = static::$_db;
-        if (!$db) {
-            throw new ConnectionException('No database connection setup');
-        }
-        $driver = $db->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        $driver = static::requireDb()->getAttribute(\PDO::ATTR_DRIVER_NAME);
         if (!is_string($driver)) {
             throw new ConfigurationException('Unable to determine database driver');
         }
@@ -391,7 +381,7 @@ class Model
     /**
      * Get and cache on the first call the column names associated with the current table
      *
-     * @return array of column names for the current table
+     * @return list<string> of column names for the current table
      * @throws \PDOException
      * @throws ModelException
      */
@@ -406,14 +396,22 @@ class Model
                     'SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position',
                     array($schema, $table)
                 );
-                self::$_tableColumns[$class] = $st->fetchAll(\PDO::FETCH_COLUMN);
+                $columns = $st->fetchAll(\PDO::FETCH_COLUMN);
             } elseif ($driver === 'sqlite' || $driver === 'sqlite2') {
                 $st = static::execute('PRAGMA table_info(' . static::_quote_identifier(static::$_tableName) . ')');
-                self::$_tableColumns[$class] = $st->fetchAll(\PDO::FETCH_COLUMN, 1);
+                $columns = $st->fetchAll(\PDO::FETCH_COLUMN, 1);
             } else {
                 $st                          = static::execute('DESCRIBE ' . static::_quote_identifier(static::$_tableName));
-                self::$_tableColumns[$class] = $st->fetchAll(\PDO::FETCH_COLUMN);
+                $columns = $st->fetchAll(\PDO::FETCH_COLUMN);
             }
+            $fields = [];
+            foreach ($columns as $column) {
+                if (!is_string($column)) {
+                    throw new ConfigurationException('Expected a column name from PDO.');
+                }
+                $fields[] = $column;
+            }
+            self::$_tableColumns[$class] = $fields;
         }
         return self::$_tableColumns[$class];
     }
@@ -449,7 +447,7 @@ class Model
      * set the corresponding member value if associated with a table column
      * ignore keys which don't match a table column name
      *
-     * @param  array  $data
+     * @param array<string, mixed> $data
      *
      * @return void
      * @throws \PDOException
@@ -460,8 +458,9 @@ class Model
         foreach (static::getFieldnames() as $fieldname) {
             if (array_key_exists($fieldname, $data)) {
                 $this->assignAttribute($fieldname, $data[$fieldname]);
-            } elseif (!isset($this->$fieldname)) { // PDO pre populates fields before calling the constructor, so dont null unless not set
-                $this->assignAttribute($fieldname, null);
+            } elseif (!$this->__isset($fieldname)) {
+                // Keep the property readable without overriding an INSERT default.
+                $this->assignAttribute($fieldname, null, false);
             }
         }
     }
@@ -476,13 +475,13 @@ class Model
     public function clear(): void
     {
         foreach (static::getFieldnames() as $fieldname) {
-            $this->$fieldname = null;
+            $this->__set($fieldname, null);
         }
         $this->clearDirtyFields();
     }
 
     /**
-     * @return array
+     * @return list<string>
      */
     public function __sleep()
     {
@@ -512,7 +511,7 @@ class Model
     }
 
     /**
-     * @return array
+     * @return array<string, mixed>
      * @throws \PDOException
      * @throws ModelException
      */
@@ -520,7 +519,7 @@ class Model
     {
         $a = array();
         foreach (static::getFieldnames() as $fieldname) {
-            $a[$fieldname] = $this->$fieldname;
+            $a[$fieldname] = $this->__get($fieldname);
         }
         return $a;
     }
@@ -562,7 +561,7 @@ class Model
      *
      * @param int|string $id
      *
-     * @return object[] of objects for matching records
+     * @return list<static>
      */
     public static function find($id)
     {
@@ -578,7 +577,7 @@ class Model
      * snake_case dynamic methods remain temporarily supported and trigger a deprecation warning.
      *
      * @param string $name
-     * @param array  $arguments
+     * @param array<array-key, mixed> $arguments
      *
      * @return mixed int|object[]|object
      * @throws InvalidDynamicMethodException
@@ -812,6 +811,7 @@ class Model
         if (static::isEmptyMatchList($match)) {
             return null;
         }
+        $order = static::normaliseOrderDirection($order);
         if (is_array($match)) {
             return static::fetchOneWhere(static::_quote_identifier($fieldname) . ' IN (' . static::createInClausePlaceholders($match) . ') ORDER BY ' . static::_quote_identifier($fieldname) . ' ' . $order, $match);
         } else {
@@ -826,7 +826,7 @@ class Model
      * @param string $fieldname
      * @param mixed  $match
      *
-     * @return object[] of objects of calling class
+     * @return list<static>
      */
     public static function fetchAllWhereMatchingSingleField(string $fieldname, mixed $match): array
     {
@@ -843,7 +843,7 @@ class Model
     /**
      * for a given array of params to be passed to an IN clause return a string placeholder
      *
-     * @param array $params
+     * @param array<array-key, mixed> $params
      *
      * @return string
      */
@@ -884,7 +884,7 @@ class Model
      * returns an integer count of matching rows
      *
      * @param string $SQLfragment conditions, grouping to apply (to right of WHERE keyword)
-     * @param array  $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
      *
      * @return integer count of rows matching conditions
      */
@@ -899,7 +899,7 @@ class Model
      * returns true when at least one row matches the conditions
      *
      * @param string $SQLfragment
-     * @param array<int, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return bool
      */
@@ -921,7 +921,7 @@ class Model
      */
     protected static function addWherePrefix(string $SQLfragment): string
     {
-        return $SQLfragment ? ' WHERE ' . $SQLfragment : $SQLfragment;
+        return $SQLfragment === '' ? '' : ' WHERE ' . $SQLfragment;
     }
 
     /**
@@ -974,10 +974,10 @@ class Model
      * returns an array of objects of the sub-class which match the conditions
      *
      * @param string $SQLfragment conditions, sorting, grouping and limit to apply (to right of WHERE keywords)
-     * @param array  $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
      * @param bool   $limitOne    if true the first match will be returned
      *
-     * @return array|static|null object[]|object of objects of calling class
+     * @return ($limitOne is true ? static|null : list<static>)
      */
     protected static function fetchWhereWithSuffix(string $SQLfragment = '', array $params = [], bool $limitOne = false, string $suffix = ''): array|static|null
     {
@@ -986,35 +986,33 @@ class Model
             'SELECT * FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment . $suffix . ($limitOne ? ' LIMIT 1' : ''),
             $params
         );
-        $st->setFetchMode(\PDO::FETCH_ASSOC);
         if ($limitOne) {
-            $row = $st->fetch();
-            if ($row === false) {
-                return null;
-            }
-            if (!is_array($row)) {
-                throw new ConfigurationException('Expected associative row data from PDO.');
-            }
-            return static::newInstanceFromDatabaseRow($row);
+            return self::fetchModel($st);
         }
         $results = [];
-        while ($row = $st->fetch()) {
-            if (!is_array($row)) {
-                throw new ConfigurationException('Expected associative row data from PDO.');
-            }
-            $results[] = static::newInstanceFromDatabaseRow($row);
+        while (($model = self::fetchModel($st)) !== null) {
+            $results[] = $model;
         }
         return $results;
+    }
+
+    private static function fetchModel(\PDOStatement $statement): ?static
+    {
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        return static::newInstanceFromDatabaseRow($row);
     }
 
     /**
      * returns an array of objects of the sub-class which match the conditions
      *
      * @param string $SQLfragment conditions, sorting, grouping and limit to apply (to right of WHERE keywords)
-     * @param array<int, mixed> $params optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params optional params to be escaped and injected into the SQL query (standard PDO syntax)
      * @param bool $limitOne if true the first match will be returned
      *
-     * @return array|static|null
+     * @return ($limitOne is true ? static|null : list<static>)
      */
     public static function fetchWhere(string $SQLfragment = '', array $params = [], bool $limitOne = false): array|static|null
     {
@@ -1025,30 +1023,26 @@ class Model
      * returns an array of objects of the sub-class which match the conditions
      *
      * @param string $SQLfragment conditions, sorting, grouping and limit to apply (to right of WHERE keywords)
-     * @param array  $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
      *
-     * @return array object[] of objects of calling class
+     * @return list<static>
      */
     public static function fetchAllWhere(string $SQLfragment = '', array $params = []): array
     {
-        /** @var array $results */
-        $results = static::fetchWhere($SQLfragment, $params, false);
-        return $results;
+        return static::fetchWhere($SQLfragment, $params, false);
     }
 
     /**
      * returns an object of the sub-class which matches the conditions
      *
      * @param string $SQLfragment conditions, sorting, grouping and limit to apply (to right of WHERE keywords)
-     * @param array  $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params      optional params to be escaped and injected into the SQL query (standard PDO syntax)
      *
      * @return static|null object of calling class
      */
     public static function fetchOneWhere(string $SQLfragment = '', array $params = []): ?static
     {
-        /** @var static $result */
-        $result = static::fetchWhere($SQLfragment, $params, true);
-        return $result;
+        return static::fetchWhere($SQLfragment, $params, true);
     }
 
     /**
@@ -1057,10 +1051,10 @@ class Model
      * @param string $orderByField
      * @param string $direction
      * @param string $SQLfragment
-     * @param array<int, mixed> $params
+     * @param array<array-key, mixed> $params
      * @param int|null $limit
      *
-     * @return array<int, static>
+     * @return list<static>
      */
     public static function fetchAllWhereOrderedBy(
         string $orderByField,
@@ -1071,9 +1065,7 @@ class Model
     ): array {
         $suffix = static::buildOrderAndLimitClause($orderByField, $direction, $limit);
 
-        /** @var array<int, static> $results */
-        $results = static::fetchWhereWithSuffix($SQLfragment, $params, false, $suffix);
-        return $results;
+        return static::fetchWhereWithSuffix($SQLfragment, $params, false, $suffix);
     }
 
     /**
@@ -1082,7 +1074,7 @@ class Model
      * @param string $orderByField
      * @param string $direction
      * @param string $SQLfragment
-     * @param array<int, mixed> $params
+     * @param array<array-key, mixed> $params
      *
      * @return static|null
      */
@@ -1092,15 +1084,12 @@ class Model
         string $SQLfragment = '',
         array $params = []
     ): ?static {
-        /** @var static|null $result */
-        $result = static::fetchWhereWithSuffix(
+        return static::fetchWhereWithSuffix(
             $SQLfragment,
             $params,
             true,
             static::buildOrderAndLimitClause($orderByField, $direction)
         );
-
-        return $result;
     }
 
     /**
@@ -1108,7 +1097,7 @@ class Model
      *
      * @param string $fieldname
      * @param string $SQLfragment
-     * @param array<int, mixed> $params
+     * @param array<array-key, mixed> $params
      * @param string|null $orderByField
      * @param string $direction
      * @param int|null $limit
@@ -1146,7 +1135,7 @@ class Model
             'DELETE FROM ' . static::_quote_identifier(static::$_tableName) . ' WHERE ' . static::_quote_identifier(static::$_primary_column_name) . ' = ?' . $limitClause,
             array($id)
         );
-        return ($st->rowCount() == 1);
+        return $st->rowCount() === 1;
     }
 
     /**
@@ -1156,14 +1145,18 @@ class Model
      */
     public function delete()
     {
-        return self::deleteById($this->{static::$_primary_column_name});
+        $key = $this->databaseKey();
+        if (!is_int($key) && !is_string($key)) {
+            throw new MissingDataException('Expected a primary key to delete the record.');
+        }
+        return self::deleteById($key);
     }
 
     /**
      * Delete records based on an SQL conditions
      *
      * @param string $where  SQL fragment of conditions
-     * @param array  $params optional params to be escaped and injected into the SQL query (standard PDO syntax)
+     * @param array<array-key, mixed> $params optional params to be escaped and injected into the SQL query (standard PDO syntax)
      *
      * @return \PDOStatement
      */
@@ -1178,6 +1171,8 @@ class Model
 
     /**
      * Legacy static validation hook kept for backward compatibility.
+     *
+     * @deprecated Override validateForSave() on the instance instead.
      *
      * @return boolean true or throws exception on error
      */
@@ -1275,9 +1270,10 @@ class Model
     /**
      * Run work inside a transaction, reusing any outer transaction when already active.
      *
-     * @param callable $callback
-     *
-     * @return mixed
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     * @throws \Throwable Rethrows errors from the callback or transaction.
      */
     public static function transaction(callable $callback): mixed
     {
@@ -1332,57 +1328,34 @@ class Model
         $this->applyAutomaticInsertTimestamps($timeStr, $autoTimestamp);
         $this->runInsertValidation();
         if ($allowSetPrimaryKey !== true) {
-            $this->$pk = null; // ensure id is null
+            $this->__set($pk, null); // ensure id is null
         }
         $set = $this->setString(!$allowSetPrimaryKey);
-        $driver = static::getDriverName();
-        if ($driver === 'pgsql') {
-            if (count($set['columns']) === 0) {
-                $query = 'INSERT INTO ' . static::_quote_identifier(static::$_tableName) . ' DEFAULT VALUES RETURNING ' . static::_quote_identifier(static::$_primary_column_name);
-                $st = static::execute($query);
-            } else {
-                $query = 'INSERT INTO ' . static::_quote_identifier(static::$_tableName) .
-                    ' (' . implode(', ', $set['columns']) . ')' .
-                    ' VALUES (' . implode(', ', $set['values']) . ')' .
-                    ' RETURNING ' . static::_quote_identifier(static::$_primary_column_name);
-                $st = static::execute($query, $set['params']);
-            }
-            $insertedId = $st->fetchColumn();
-            if ($insertedId !== false) {
-                if ($allowSetPrimaryKey !== true) {
-                    $this->{static::$_primary_column_name} = $insertedId;
-                }
-                $this->clearDirtyFields();
-                return true;
-            }
-            return false;
-        }
+        $dialect = self::dialect();
+        $sql = $dialect->insert(
+            static::_quote_identifier(static::$_tableName),
+            $set['columns'],
+            $set['values'],
+            static::_quote_identifier($pk)
+        );
+        $statement = static::execute($sql, $set['params']);
 
-        if (count($set['columns']) === 0) {
-            if ($driver === 'sqlite' || $driver === 'sqlite2') {
-                $query = 'INSERT INTO ' . static::_quote_identifier(static::$_tableName) . ' DEFAULT VALUES';
-                $st = static::execute($query);
-            } else {
-                $query = 'INSERT INTO ' . static::_quote_identifier(static::$_tableName) . ' () VALUES ()';
-                $st = static::execute($query);
+        if ($dialect->returnsInsertedKey()) {
+            $key = $statement->fetchColumn();
+            if ($key === false) {
+                return false;
             }
         } else {
-            $query = 'INSERT INTO ' . static::_quote_identifier(static::$_tableName) .
-                ' (' . implode(', ', $set['columns']) . ')' .
-                ' VALUES (' . implode(', ', $set['values']) . ')';
-            $st    = static::execute($query, $set['params']);
-        }
-        if ($st->rowCount() == 1) {
-            if ($allowSetPrimaryKey !== true) {
-                $db = static::$_db;
-                if (!$db) {
-                    throw new ConnectionException('No database connection setup');
-                }
-                $this->{static::$_primary_column_name} = $db->lastInsertId();
+            if ($statement->rowCount() !== 1) {
+                return false;
             }
-            $this->clearDirtyFields();
+            $key = $allowSetPrimaryKey ? null : static::requireDb()->lastInsertId();
         }
-        return ($st->rowCount() == 1);
+        if (!$allowSetPrimaryKey) {
+            $this->assignAttribute($pk, $key, false, true);
+        }
+        $this->clearDirtyFields();
+        return true;
     }
 
     /**
@@ -1402,7 +1375,7 @@ class Model
         }
         $limitClause     = static::supportsUpdateLimit() ? ' LIMIT 1' : '';
         $query           = 'UPDATE ' . static::_quote_identifier(static::$_tableName) . ' SET ' . $set['sql'] . ' WHERE ' . static::_quote_identifier(static::$_primary_column_name) . ' = ?' . $limitClause;
-        $set['params'][] = $this->{static::$_primary_column_name};
+        $set['params'][] = $this->databaseKey();
         $st              = static::execute(
             $query,
             $set['params']
@@ -1420,13 +1393,19 @@ class Model
      * which also uses the statement cache
      *
      * @param string $query  database statement with parameter place holders as PDO driver
-     * @param array  $params array of parameters to replace the placeholders in the statement
+     * @param array<array-key, mixed> $params array of parameters to replace the placeholders in the statement
      *
      * @return \PDOStatement handle
      */
     public static function execute(string $query, array $params = []): \PDOStatement
     {
         $st = static::_prepare($query);
+        // PDO treats false as an empty string in execute(array).
+        foreach ($params as $key => $value) {
+            if (is_bool($value)) {
+                $params[$key] = (int) $value;
+            }
+        }
         $st->execute($params);
         return $st;
     }
@@ -1514,7 +1493,13 @@ class Model
             return false;
         }
 
-        return $this->$primaryKey !== null;
+        return $this->__get($primaryKey) !== null;
+    }
+
+    private function databaseKey(): mixed
+    {
+        $field = static::$_primary_column_name;
+        return $this->prepareAttributeForDatabase($field, $this->__get($field));
     }
 
     /**
@@ -1535,7 +1520,7 @@ class Model
         if ($count === 0) {
             return static::existsWhere(
                 static::_quote_identifier(static::$_primary_column_name) . ' = ?',
-                [$this->{static::$_primary_column_name}]
+                [$this->databaseKey()]
             );
         }
 
@@ -1565,37 +1550,24 @@ class Model
      *
      * @param boolean $ignorePrimary
      *
-     * @return array ['sql' => string, 'params' => mixed[] ]
+     * @return array{sql: string, params: list<mixed>, columns: list<string>, values: list<string>}
      */
     protected function setString(bool $ignorePrimary = true): array
     {
-        // escapes and builds mysql SET string returning false, empty string or `field` = 'val'[, `field` = 'val']...
-        /**
-         * @var array $fragments individual SQL assignments
-         */
-        $fragments = array();
-        /**
-         * @var array $params values in order to insert into SQl assignment fragments
-         */
+        $fragments = [];
         $params = [];
-        /**
-         * @var array $columns column list for INSERT
-         */
         $columns = [];
-        /**
-         * @var array $values placeholder list for INSERT
-         */
         $values = [];
         $data = $this->data;
         foreach (static::getFieldnames() as $field) {
-            if ($ignorePrimary && $field == static::$_primary_column_name) {
+            if ($ignorePrimary && $field === static::$_primary_column_name) {
                 continue;
             }
             if (!$data instanceof \stdClass || !property_exists($data, $field) || !$this->isFieldDirty($field)) {
                 continue;
             }
             $columns[] = static::_quote_identifier($field);
-            $value = $this->prepareAttributeForDatabase($field, $this->$field);
+            $value = $this->prepareAttributeForDatabase($field, $this->__get($field));
             if ($value === null) {
                 // if empty set to NULL
                 $fragments[] = static::_quote_identifier($field) . ' = NULL';
@@ -1624,8 +1596,7 @@ class Model
      */
     protected static function supportsUpdateLimit(): bool
     {
-        $driver = static::getDriverName();
-        return ($driver === 'mysql');
+        return self::dialect()->supportsWriteLimit();
     }
 
     /**
@@ -1636,8 +1607,7 @@ class Model
      */
     protected static function supportsDeleteLimit(): bool
     {
-        $driver = static::getDriverName();
-        return ($driver === 'mysql');
+        return self::dialect()->supportsWriteLimit();
     }
 
     /**
@@ -1670,7 +1640,7 @@ class Model
         foreach (static::getFieldnames() as $fieldname) {
             if (array_key_exists($fieldname, $data)) {
                 $this->assignAttribute($fieldname, $data[$fieldname], false, true);
-            } elseif (!isset($this->$fieldname)) {
+            } elseif (!$this->__isset($fieldname)) {
                 $this->assignAttribute($fieldname, null, false, true);
             }
         }
@@ -1691,9 +1661,7 @@ class Model
         if (static::strictFieldsEnabled()) {
             $name = static::resolveFieldName($name);
         }
-        if (!$this->hasData()) {
-            $this->data = new \stdClass();
-        }
+        $this->data ??= new \stdClass();
         $this->data->$name = $fromDatabase
             ? $this->castAttributeFromDatabase($name, $value)
             : $this->castAttributeForAssignment($name, $value);
@@ -1746,19 +1714,30 @@ class Model
      */
     protected function castAttributeValue(string $field, mixed $value, bool $fromDatabase): mixed
     {
-        $castType = static::normaliseCastType(static::$_casts[$field] ?? null);
+        $castType = self::castName($field);
         if ($castType === null || $value === null) {
             return $value;
         }
 
         return match ($castType) {
+            'string' => is_scalar($value) || $value instanceof \Stringable
+                ? (string) $value
+                : throw new ModelException("Unable to cast [$field] to string for model " . static::class),
+            'decimal' => is_int($value) || (is_string($value) && is_numeric($value))
+                ? (string) $value
+                : throw new ModelException("Expected an exact numeric string or integer for [$field] on " . static::class),
+            'date' => $this->castDateTimeValue($field, $value)->setTime(0, 0),
             'integer' => $this->castIntegerValue($field, $value),
             'float' => $this->castFloatValue($field, $value),
             'boolean' => $this->castBooleanValue($value),
             'datetime' => $this->castDateTimeValue($field, $value),
             'array' => $this->castArrayValue($field, $value, $fromDatabase),
             'object' => $this->castObjectValue($field, $value, $fromDatabase),
-            default => $value,
+            default => match (true) {
+                is_subclass_of($castType, \BackedEnum::class) => CastResolver::enumValue(static::class, $field, $castType, $value),
+                $fromDatabase && is_subclass_of($castType, AttributeCast::class) => CastResolver::caster($castType)->fromDatabase($value),
+                default => $value,
+            },
         };
     }
 
@@ -1770,16 +1749,28 @@ class Model
      */
     protected function prepareAttributeForDatabase(string $field, mixed $value): mixed
     {
-        $castType = static::normaliseCastType(static::$_casts[$field] ?? null);
+        $castType = self::castName($field);
         if ($castType === null || $value === null) {
             return $value;
         }
 
         return match ($castType) {
+            'date' => $this->castDateTimeValue($field, $value)->format('Y-m-d'),
             'datetime' => $this->formatDateTimeValue($field, $value),
             'array', 'object' => $this->encodeJsonValue($field, $value),
-            default => $value,
+            'integer', 'float', 'string', 'decimal', 'boolean' => $value,
+            default => match (true) {
+                is_subclass_of($castType, \BackedEnum::class) => CastResolver::enumValue(static::class, $field, $castType, $value)->value,
+                is_subclass_of($castType, AttributeCast::class) => CastResolver::caster($castType)->toDatabase($value),
+                default => $value,
+            },
         };
+    }
+
+    private static function castName(string $field): ?string
+    {
+        $name = CastResolver::nameFor(static::class, $field, static::$_casts);
+        return static::normaliseCastType($name);
     }
 
     /**
@@ -1794,10 +1785,12 @@ class Model
             'int', 'integer' => 'integer',
             'float', 'double', 'real' => 'float',
             'bool', 'boolean' => 'boolean',
-            'datetime' => 'datetime',
+            'date', 'datetime', 'decimal', 'string' => $castType,
             'array', 'json', 'json_array' => 'array',
             'object', 'json_object' => 'object',
-            default => throw new ConfigurationException('Unsupported cast type [' . $castType . '] for model ' . static::class),
+            default => is_subclass_of($castType, \BackedEnum::class) || is_subclass_of($castType, AttributeCast::class)
+                ? $castType
+                : throw new ConfigurationException('Unsupported cast type [' . $castType . '] for model ' . static::class),
         };
     }
 
@@ -1812,7 +1805,7 @@ class Model
             return $value;
         }
         if (is_int($value) || is_float($value)) {
-            return $value != 0;
+            return $value !== 0 && $value !== 0.0;
         }
         if (is_string($value)) {
             $normalised = strtolower(trim($value));
@@ -1896,7 +1889,9 @@ class Model
     protected function formatDateTimeValue(string $field, mixed $value): string
     {
         if ($value instanceof \DateTimeInterface) {
-            return $value->format('Y-m-d H:i:s');
+            return \DateTimeImmutable::createFromInterface($value)
+                ->setTimezone(new \DateTimeZone('UTC'))
+                ->format('Y-m-d H:i:s');
         }
 
         throw new ModelException('Unable to format [' . $field . '] datetime value for model ' . static::class);
@@ -2012,12 +2007,12 @@ class Model
 
         $createdColumn = static::createdTimestampColumn();
         if ($createdColumn !== null && in_array($createdColumn, static::getFieldnames(), true)) {
-            $this->$createdColumn = $timestamp;
+            $this->__set($createdColumn, $timestamp);
         }
 
         $updatedColumn = static::updatedTimestampColumn();
         if ($updatedColumn !== null && in_array($updatedColumn, static::getFieldnames(), true)) {
-            $this->$updatedColumn = $timestamp;
+            $this->__set($updatedColumn, $timestamp);
         }
     }
 
@@ -2034,7 +2029,7 @@ class Model
 
         $updatedColumn = static::updatedTimestampColumn();
         if ($updatedColumn !== null && in_array($updatedColumn, static::getFieldnames(), true)) {
-            $this->$updatedColumn = static::currentTimestamp();
+            $this->__set($updatedColumn, static::currentTimestamp());
         }
     }
 
@@ -2075,6 +2070,6 @@ class Model
         if ($timestamp === false) {
             $timestamp = 0;
         }
-        return date('Y-m-d H:i:s', (int) $timestamp);
+        return date('Y-m-d H:i:s', $timestamp);
     }
 }

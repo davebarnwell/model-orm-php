@@ -12,6 +12,8 @@ namespace App\Model;
  */
 class CustomTimestampCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'custom_timestamp_categories';
 
     protected static ?string $_created_at_column = 'created_on';

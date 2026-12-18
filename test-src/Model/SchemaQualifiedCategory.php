@@ -10,5 +10,7 @@ namespace App\Model;
  */
 class SchemaQualifiedCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'orm_phase3.schema_categories';
 }

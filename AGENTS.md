@@ -7,7 +7,7 @@
 - Root config files: `composer.json`, `phpunit.xml.dist`, and `docker-compose.yml`.
 
 ## Build, Test, and Development Commands
-- `composer install` installs dependencies (PHP >= 8.3, `ext-pdo`, PHPUnit 10).
+- `composer install` installs dependencies (PHP >= 8.4, `ext-pdo`, PHPUnit 10).
 - `vendor/bin/phpunit -c phpunit.xml.dist` runs the test suite.
 - `vendor/bin/phpstan analyse -c phpstan.neon` runs static analysis.
 - `vendor/bin/php-cs-fixer fix` formats the codebase (use `--dry-run --diff` in CI).

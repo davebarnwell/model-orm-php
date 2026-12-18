@@ -14,6 +14,8 @@ class LegacyValidatingCategory extends \Freshsauce\Model\Model
 {
     public static int $validateCalls = 0;
 
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'categories';
 
     public static function validate(): bool

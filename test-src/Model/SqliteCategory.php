@@ -14,5 +14,7 @@ class SqliteCategory extends \Freshsauce\Model\Model
 {
     public static $_db;
 
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'categories';
 }
