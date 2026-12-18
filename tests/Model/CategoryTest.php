@@ -453,6 +453,25 @@ class CategoryTest extends TestCase
         self::assertFalse($loaded->isDirty());
     }
 
+    public function testOriginalJsonUsesTheSerialisedRepresentationOfStdClassSubclasses(): void
+    {
+        $metadata = new class () extends stdClass implements JsonSerializable {
+            public string $label = 'draft';
+
+            public function jsonSerialize(): object
+            {
+                return (object) ['display' => strtoupper($this->label)];
+            }
+        };
+        $category = new TypedCategory(['meta_object' => $metadata]);
+        self::assertTrue($category->save());
+        self::assertFalse($category->isDirty());
+        self::assertEquals((object) ['display' => 'DRAFT'], $category->getOriginal('meta_object'));
+        $metadata->label = 'published';
+        self::assertTrue($category->isDirty('meta_object'));
+        self::assertEquals(TypedCategory::first()?->meta_object, $category->getOriginal('meta_object'));
+    }
+
     public function testRestoringJsonArrayPreservesNestedObjectsAndArrays(): void
     {
         $value = ['details' => (object) [], 'options' => ['colour' => 'red'], 'tags' => []];

@@ -249,7 +249,7 @@ class Model
         if ($depth >= 512) {
             throw new ModelException("Recursive or excessively deep JSON value for [$field].");
         }
-        if (is_object($value) && !$value instanceof \stdClass) {
+        if (is_object($value) && (!$value instanceof \stdClass || $value instanceof \JsonSerializable)) {
             return $this->decodeJsonValue($field, $this->encodeJsonValue($field, $value), false);
         }
 
