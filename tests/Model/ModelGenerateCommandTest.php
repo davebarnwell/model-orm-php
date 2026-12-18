@@ -51,6 +51,16 @@ final class ModelGenerateCommandTest extends TestCase
         self::assertSame($source, file_get_contents($this->model));
     }
 
+    public function testDiffQuotesPathsWithSpacesForPatchTools(): void
+    {
+        $this->model .= ' with spaces.php';
+        file_put_contents($this->model, "<?php\n");
+        [$status, $diff] = $this->runGenerator('--check', $this->model, 'categories', 'Shop\CategoryBase');
+        self::assertSame(1, $status);
+        $label = '"' . addcslashes($this->model, '"\\') . '"';
+        self::assertStringStartsWith("--- $label\n+++ $label\n@@ ", $diff);
+    }
+
     public function testMissingFileIsDriftButMissingTableIsAnOperationalError(): void
     {
         [$status, $diff] = $this->runGenerator('--check', $this->model, 'categories', 'Shop\CategoryBase');

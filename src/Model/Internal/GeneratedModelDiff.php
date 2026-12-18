@@ -26,8 +26,11 @@ final class GeneratedModelDiff
 
         $old = self::lines($current);
         $new = self::lines($generated);
-        $from = $exists ? $path : '/dev/null';
-        $diff = "--- $from\n+++ $path\n";
+        // Patch readers split unquoted paths at whitespace and accept C-style escapes.
+        $escaped = addcslashes($path, "\000..\037\"\\\177");
+        $label = $escaped !== $path || str_contains($path, ' ') ? '"' . $escaped . '"' : $path;
+        $from = $exists ? $label : '/dev/null';
+        $diff = "--- $from\n+++ $label\n";
 
         // Generated declarations are unique. Match them in order so a new property,
         // its finders and its cast appear separately, without a quadratic diff table.
