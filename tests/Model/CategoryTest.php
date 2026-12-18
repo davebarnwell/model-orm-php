@@ -584,6 +584,17 @@ class CategoryTest extends TestCase
         self::assertFalse($restored->isDirty());
     }
 
+    public function testAcceptingAnUndefinedRatingClearsTheEdit(): void
+    {
+        $category = new TypedCategory(['rating' => NAN]);
+        $category->clearDirtyFields();
+        self::assertFalse($category->isDirty());
+        $category->rating = 0.0;
+        self::assertTrue($category->isDirty('rating'));
+        $category->rating = NAN;
+        self::assertFalse($category->isDirty('rating'));
+    }
+
     public function testEquivalentCastValuesAndExplicitReset(): void
     {
         $category = new TypedCategory([

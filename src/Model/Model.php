@@ -200,8 +200,13 @@ class Model
             return false;
         }
 
-        return $this->prepareAttributeForDatabase($name, $current)
-            !== $this->prepareAttributeForDatabase($name, $previous);
+        $current = $this->prepareAttributeForDatabase($name, $current);
+        $previous = $this->prepareAttributeForDatabase($name, $previous);
+        // NaN is unequal to itself, even immediately after accepting the baseline.
+        if (is_float($current) && is_nan($current)) {
+            return !is_float($previous) || !is_nan($previous);
+        }
+        return $current !== $previous;
     }
 
     public function isDirty(?string $name = null): bool
