@@ -15,6 +15,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 - <a name="mental-model"></a>[Mental model](models.md#mental-model)
 - <a name="defining-a-model"></a>[Defining a model](models.md#defining-a-model)
 - <a name="how-field-mapping-works"></a>[How field mapping works](models.md#how-field-mapping-works)
+- [Application defaults](models.md#application-defaults)
 - <a name="strict-field-mode"></a>[Strict field mode](models.md#strict-field-mode)
 
 ## [Creating and changing records](records.md)

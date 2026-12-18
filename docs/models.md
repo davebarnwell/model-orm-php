@@ -78,7 +78,7 @@ $category = new Category([
 Important behavior:
 
 - `hydrate()` only maps known table columns
-- on a new model, omitted columns read as `null` and remain clean, so SQL defaults apply on insert
+- omitted columns without an application default read as `null` and remain clean, so SQL defaults can apply on insert
 - supplying a key with `null` marks it dirty and writes SQL `NULL`
 - later calls to `hydrate()` preserve omitted values and their dirty flags
 - unknown fields are ignored during hydration
@@ -86,6 +86,40 @@ Important behavior:
 - insert and update statements only write known table columns
 
 That last point matters when strict field mode is disabled. Unknown assignments can still exist on the in-memory object, but they will not be persisted unless they match a real table column.
+
+## Application defaults
+
+A library can supply initial values for new records by overriding `defaultsForNewModel()`. The hook returns an empty array by default. This example extends the [quick start model](../README.md#quick-start).
+
+```php
+class DraftCategory extends Category
+{
+    protected static function defaultsForNewModel(): array
+    {
+        return ['name' => 'Untitled'];
+    }
+}
+
+$draft = new DraftCategory();
+$draft->getDirty(); // ['name' => 'Untitled']
+$draft->save();
+$draft->getOriginal('name'); // 'Untitled'
+
+$unnamed = new DraftCategory(['name' => null]);
+$unnamed->save(); // Writes SQL NULL.
+```
+
+For ordinary columns, the first available value wins.
+
+1. A supplied constructor key always wins, including `null`, `false`, `0` and an empty string.
+2. A model default goes through the usual assignment casts and is dirty until saved. A default of `null` deliberately writes SQL `NULL`.
+3. When both omit a column, the database can provide its default. Reload the row to see that value.
+
+The hook runs once when the constructor receives a missing or null primary key. It never runs on database reads, subsequent `hydrate()` calls, `clear()` or unserialisation. Automatic timestamps still take precedence at write time.
+
+A non-null primary key, including zero, skips defaults even for explicit inserts. Assigning a key later clears implicit defaults so a partial update cannot overwrite existing data. Explicit assignments and fields marked with `markFieldDirty()` survive. For an insert with a manually chosen key, supply the values you want to write.
+
+Use column names as keys. A primary key default throws `ConfigurationException` because it could redirect a save to an existing row. Unknown columns follow the usual hydration rules. A downstream subclass can use `['name' => 'Local title'] + parent::defaultsForNewModel()` to override one inherited value. See [DefaultedCategory](../test-src/Model/DefaultedCategory.php) for typed enum defaults.
 
 ## Strict field mode
 
