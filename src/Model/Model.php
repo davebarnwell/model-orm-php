@@ -13,6 +13,7 @@ use Freshsauce\Model\Exception\UnknownFieldException;
 use Freshsauce\Model\Internal\CastResolver;
 use Freshsauce\Model\Internal\JsonSnapshot;
 use Freshsauce\Model\Internal\SqlDialect;
+use Freshsauce\Model\Internal\Statement;
 use Freshsauce\Model\Internal\TableMetadata;
 
 /**
@@ -993,7 +994,7 @@ class Model
     public static function count(): int
     {
         $st = static::execute('SELECT COUNT(*) FROM ' . static::_quote_identifier(static::$_tableName));
-        return self::fetchInteger($st);
+        return Statement::fetchInteger($st);
     }
 
     /**
@@ -1007,7 +1008,7 @@ class Model
             'SELECT 1 FROM ' . static::_quote_identifier(static::$_tableName) . ' LIMIT 1'
         );
 
-        return self::fetchInteger($st) !== 0;
+        return Statement::fetchInteger($st) !== 0;
     }
 
     /**
@@ -1022,7 +1023,7 @@ class Model
     {
         $SQLfragment = self::addWherePrefix($SQLfragment);
         $st          = static::execute('SELECT COUNT(*) FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment, $params);
-        return self::fetchInteger($st);
+        return Statement::fetchInteger($st);
     }
 
     /**
@@ -1039,18 +1040,7 @@ class Model
         $sql         = 'SELECT 1 FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment . ' LIMIT 1';
         $st          = static::execute($sql, $params);
 
-        return self::fetchInteger($st) !== 0;
-    }
-
-    /** Read COUNT(*) or SELECT 1, with zero for an empty result. */
-    private static function fetchInteger(\PDOStatement $statement): int
-    {
-        try {
-            return (int) $statement->fetchColumn();
-        } finally {
-            // Reading one value does not drain an unbuffered result.
-            $statement->closeCursor();
-        }
+        return Statement::fetchInteger($st) !== 0;
     }
 
     /**
@@ -1193,7 +1183,7 @@ class Model
         static::getFieldnames();
         // A nested read of the same SQL would reset a cached statement.
         $statement = static::requireDb()->prepare(self::selectWhereSql($SQLfragment));
-        self::executeStatement($statement, $params);
+        Statement::execute($statement, $params);
         try {
             while (($model = self::fetchModel($statement)) !== null) {
                 yield $model;
@@ -1581,20 +1571,8 @@ class Model
     public static function execute(string $query, array $params = []): \PDOStatement
     {
         $st = static::_prepare($query);
-        self::executeStatement($st, $params);
+        Statement::execute($st, $params);
         return $st;
-    }
-
-    /** @param array<array-key, mixed> $params */
-    private static function executeStatement(\PDOStatement $statement, array $params): void
-    {
-        // PDO treats false as an empty string in execute(array).
-        foreach ($params as $key => $value) {
-            if (is_bool($value)) {
-                $params[$key] = (int) $value;
-            }
-        }
-        $statement->execute($params);
     }
 
     /**

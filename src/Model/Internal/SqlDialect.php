@@ -29,6 +29,23 @@ final readonly class SqlDialect
         return $this->driver === 'pgsql';
     }
 
+    /** MySQL and SQLite require an explicit unlimited LIMIT for a bare offset. */
+    public function pagination(?int $limit, int $offset): string
+    {
+        $sql = $limit === null ? '' : ' LIMIT ' . $limit;
+        if ($offset === 0) {
+            return $sql;
+        }
+        if ($limit === null) {
+            $sql = match ($this->driver) {
+                'mysql' => ' LIMIT 18446744073709551615',
+                'sqlite', 'sqlite2' => ' LIMIT -1',
+                default => '',
+            };
+        }
+        return $sql . ' OFFSET ' . $offset;
+    }
+
     /**
      * Identifiers are already quoted by the model. Values are placeholders or SQL NULL.
      *

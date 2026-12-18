@@ -6,6 +6,7 @@ use App\Model\IsolatedConnectionCategoryA as ModelA;
 use App\Model\IsolatedConnectionCategoryB as ModelB;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\SkippedTestSuiteError;
+use Tests\Fixtures\CountingStatement;
 
 class SqliteModelTest extends TestCase
 {
@@ -77,6 +78,33 @@ class SqliteModelTest extends TestCase
 
         self::assertNotNull($reloaded);
         self::assertSame('SQLite Fiction', $reloaded->name);
+    }
+
+    public function testPageReadsRunOneStatementAndEmptyListsRunNone(): void
+    {
+        ModelA::connectDb('sqlite::memory:', '', '', [PDO::ATTR_STATEMENT_CLASS => [CountingStatement::class]]);
+        ModelA::execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)');
+        ModelA::execute("INSERT INTO items (name) VALUES ('A'), ('B'), ('C')");
+        $model = new class () extends ModelA {
+            use Freshsauce\Model\HasQuery;
+        };
+        $page = $model::query()->orderBy('id')->limit(1)->offset(1);
+        CountingStatement::$executions = 0;
+        self::assertSame('B', $page->first()?->name);
+        self::assertSame(1, CountingStatement::$executions);
+        self::assertSame(['B'], array_column($page->get(), 'name'));
+        self::assertSame(2, CountingStatement::$executions);
+        self::assertSame(1, $page->count());
+        self::assertSame(3, CountingStatement::$executions);
+        self::assertFalse($page->offset(3)->exists());
+        self::assertSame(4, CountingStatement::$executions);
+
+        $empty = $page->whereIn('id', []);
+        self::assertSame([], $empty->get());
+        self::assertNull($empty->first());
+        self::assertSame(0, $empty->count());
+        self::assertFalse($empty->exists());
+        self::assertSame(4, CountingStatement::$executions);
     }
 
     public function testGuardedHelpersAcceptNumericColumnNames(): void

@@ -16,7 +16,7 @@ Read the nearby model and schema or migration first. Open only the guides releva
 - **Accept input** through [opt-in record helpers](../../../docs/record-helpers.md). Only `create()` and `fill()` enforce `#[Fillable]` on the concrete class. Validate values separately.
 - **Read or write a record** following the [record lifecycle](../../../docs/records.md). A non-null key makes `save()` update. Omit a column to allow its default. Explicit null writes SQL NULL. Use `getById()` for a nullable model and `find()` for a list.
 - **Publish JSON** with the [JSON guide](../../../docs/json.md). Declare public fields separately from input permissions. Review nested values and avoid exporting all columns with `toArray()`.
-- **Build typed filters** using [HasQuery](../../../docs/typed-queries.md). Supply PHP values to typed conditions and put the comparison operator last.
+- **Build typed filters** using [HasQuery](../../../docs/typed-queries.md). Supply PHP values to typed conditions and put the comparison operator last. Page with a unique tie-breaker. Use the unpaged query for totals because `count()` and `exists()` honour pagination.
 - **Filter or iterate** using the [query guide](../../../docs/queries.md). Bind stored values, keep SQL fragments under application control and avoid per-row queries. Check driver buffering and cursor lifetime for large reads.
 
 Use the consuming project's own test and static analysis commands. In the ORM checkout follow the [development guide](../../../docs/development.md) and use a disposable database because the integration suite recreates tables.

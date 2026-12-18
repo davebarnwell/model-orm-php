@@ -749,6 +749,42 @@ class CategoryTest extends TestCase
         self::assertSame(0, App\Model\Category::count());
     }
 
+    public function testTypedResultsUseTheSamePageForEveryRead(): void
+    {
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, 'B'), (2, 'A'), (3, 'A'), (4, 'B'), (5, 'C')");
+        $base = CatalogueCategory::query()->whereIn('name', ['A', 'B'])->orderBy('name')->orderBy('code', 'DESC');
+        $page = $base->offset(1)->limit(2);
+        self::assertSame([2, 4], array_column($page->get(), 'code'));
+        self::assertSame([2, 4], array_column(iterator_to_array($page->stream()), 'code'));
+        self::assertSame(2, $page->first()?->code);
+        self::assertSame(2, $page->count());
+        self::assertTrue($page->exists());
+        self::assertSame(4, $base->count());
+        self::assertSame([2, 4, 1], array_column($base->offset(1)->get(), 'code'));
+        self::assertSame(1, $page->offset(3)->count());
+        self::assertSame(1, $base->limit(1)->count());
+        self::assertSame(5, CatalogueCategory::query()->count());
+        self::assertTrue(CatalogueCategory::query()->exists());
+        foreach ([$base->offset(4), $page->offset(5), $base->whereIn('code', [])] as $empty) {
+            self::assertSame([], $empty->get());
+            self::assertNull($empty->first());
+            self::assertFalse($empty->exists());
+            self::assertSame(0, $empty->count());
+        }
+    }
+
+    public function testQueryResultsAvoidHydratingUnrequestedRows(): void
+    {
+        EditableCategory::execute("INSERT INTO casted_categories (status, is_active) VALUES ('draft', ?), ('invalid', ?)", [false, false]);
+        $query = EditableCategory::query()->where('isActive', false)->orderBy('id');
+        self::assertSame(CategoryStatus::Draft, $query->first()?->status);
+        self::assertSame(2, $query->count());
+        self::assertTrue($query->offset(1)->exists());
+        self::assertSame(1, $query->offset(1)->limit(1)->count());
+        $this->expectException(ModelException::class);
+        $query->get();
+    }
+
     public function testQueryConvertsFiltersUsingWriteCasts(): void
     {
         $name = "O'Reilly' OR 1 = 1 --";
@@ -804,6 +840,9 @@ class CategoryTest extends TestCase
             static fn () => $query->orderBy('name', 'ASC, code'),
             static fn () => $query->whereIn('missing', []),
             static fn () => $query->orderBy('name DESC'),
+            static fn () => $query->limit(0),
+            static fn () => $query->limit(-1),
+            static fn () => $query->offset(-1),
         ] as $invalid) {
             try {
                 $invalid();

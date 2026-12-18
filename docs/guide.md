@@ -34,7 +34,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 
 ## [Querying records](queries.md)
 
-- [Typed filters and ordering](typed-queries.md)
+- [Typed filters and ordering](typed-queries.md) · [Results and pagination](typed-queries.md#results-and-pagination)
 - <a name="query-helpers"></a>[Query helpers](queries.md#query-helpers)
 - <a name="fetchallwhere-and-fetchonewhere"></a>[`fetchAllWhere()` and `fetchOneWhere()`](queries.md#fetchallwhere-and-fetchonewhere)
 - [Streaming records](queries.md#streaming-records)
