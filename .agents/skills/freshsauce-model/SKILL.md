@@ -10,7 +10,7 @@ Use the package version the project has installed. Resolve this skill directory'
 Read the nearby model and schema or migration first. Open only the guides relevant to the change.
 
 - **Map a table** with the [model guide](../../../docs/models.md). Confirm the single primary key and timestamp columns. Public fields bypass magic accessors and change tracking.
-- **Extend a package** using [subclasses and validation hooks](../../../docs/extending.md). Keep domain rules in the consuming package. Let the host configure [connections](../../../docs/connections.md). Treat `Freshsauce\Model\Internal` as private implementation.
+- **Extend a package** using [subclasses and validation hooks](../../../docs/extending.md). Keep domain rules in the consuming package and [translate field errors](../../../docs/external-validation.md) in the host. Let the host configure [connections](../../../docs/connections.md). Treat `Freshsauce\Model\Internal` as private implementation.
 - **Type a property** using the [cast guide](../../../docs/casts.md). Pair runtime conversion with PHPDoc for PHPStan. Account for null before insert. Test a write and reload to check both conversion directions.
 - **Generate a base class** following the [generation guide](../../../docs/generation.md). Preserve handwritten methods in the subclass. Use `model-generate --check` to diagnose drift against an authorised schema before replacing generated code.
 - **Accept input** through [opt-in record helpers](../../../docs/record-helpers.md). Only `create()` and `fill()` enforce `#[Fillable]` on the concrete class. Validate values separately.

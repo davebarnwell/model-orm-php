@@ -16,6 +16,7 @@ For each phase, ask what another library could implement using the public API. K
 | [8](https://linear.app/d4b/issue/D4B-1033) | Add a small typed query API alongside SQL fragments. |
 | [9](https://linear.app/d4b/issue/D4B-1034) | Assess whether an optional PHPStan extension improves on generated annotations. |
 | [10](https://linear.app/d4b/issue/D4B-1047) | Add explicit relationships and query-count guarantees on top of phase 8. |
+| [11](https://linear.app/d4b/issue/D4B-1057) | Compose package and application validators, with an optional Laravel adapter. |
 
 ## Architecture
 
@@ -43,3 +44,11 @@ Filter parent records with an existence subquery. Count related records in the r
 - [Many-to-many](https://linear.app/d4b/issue/D4B-1052) can follow once basic relations work. Batch through an explicit junction table and test shared targets.
 
 Composite primary keys, automatic cascading writes, implicit lazy loading, migration tooling and a full framework-style query builder remain outside this plan.
+
+## Proposed external validation
+
+[Phase 11](https://linear.app/d4b/issue/D4B-1057) would let a package and its host supply validators for the same model without subclassing it. Today a package can [combine rules using an instance hook](docs/external-validation.md).
+
+- [Compose validators](https://linear.app/d4b/issue/D4B-1058) for a specific model type. Accept injected rules scoped to the operation. Give them the operation, cast values, original values and changed fields. Distinguish a missing value from an explicit null. Collect field paths, stable codes and messages, including multiple failures on one field.
+- [Validate each write once](https://linear.app/d4b/issue/D4B-1059) after defaults and existing hooks, before issuing the write. Preserve edits on failure and propagate exceptions from existing hooks. Local rules should require no extra queries.
+- [Add an optional Laravel adapter](https://linear.app/d4b/issue/D4B-1060) that accepts application rules through Laravel's validation factory and translates the combined failures into a Laravel validation exception. Keep HTTP responses, translation and named error bags in the host. Test both a form redirect and a JSON 422 response.

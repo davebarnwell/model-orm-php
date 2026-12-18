@@ -57,6 +57,8 @@ Validation order:
 
 The legacy static `validate()` method is still called by default through `validateForSave()`, so older models continue to work.
 
+See [sharing validation rules](external-validation.md) for a package that collects errors from an external rule and lets a host add its own. The example also shows how to return those errors through Laravel.
+
 ## Exceptions
 
 The ORM raises library-specific exceptions for common failure modes:
