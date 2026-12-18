@@ -749,6 +749,71 @@ class CategoryTest extends TestCase
         self::assertSame(0, App\Model\Category::count());
     }
 
+    public function testQueryConvertsFiltersUsingWriteCasts(): void
+    {
+        $name = "O'Reilly' OR 1 = 1 --";
+        $record = new EditableCategory([
+            'name' => $name,
+            'code' => new CategoryCode('BOOK'),
+            'status' => CategoryStatus::Published,
+            'published_at' => '2026-01-01T01:30:00+02:00',
+            'is_active' => false,
+        ]);
+        self::assertTrue($record->save());
+        self::assertTrue((new EditableCategory(['name' => 'Other']))->save());
+        $query = EditableCategory::query()
+            ->where('name', $name)
+            ->whereIn('code', [new CategoryCode('BOOK')])
+            ->where('publishedAt', new DateTimeImmutable('2025-12-31T23:30:00Z'))
+            ->where('isActive', false)
+            ->where('quantity', CategoryRank::Standard)
+            ->where('status', CategoryStatus::Published);
+        $rows = iterator_to_array($query->stream());
+        self::assertCount(1, $rows);
+        self::assertSame($name, $rows[0]->name);
+        self::assertSame(CategoryStatus::Published, $rows[0]->status);
+        self::assertSame(1, iterator_count(EditableCategory::query()->where('name', $name)->stream()));
+    }
+
+    public function testQueryGroupsNullableListsAndPreservesReusableOrdering(): void
+    {
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, NULL), (2, 'A'), (3, 'B'), (4, NULL)");
+        $base = CatalogueCategory::query()->where('code', 1, '>')->orderBy('code', 'desc');
+        $subset = $base->whereIn('name', [null, 'A']);
+        self::assertSame([4, 2], array_column(iterator_to_array($subset->stream()), 'code'));
+        self::assertSame([4, 3, 2], array_column(iterator_to_array($base->stream()), 'code'));
+        self::assertSame([4], array_column(iterator_to_array($base->whereIn('name', [null])->stream()), 'code'));
+        self::assertSame(1, iterator_count($base->whereNull('name')->stream()));
+        self::assertSame(2, iterator_count($base->whereNotNull('name')->stream()));
+        self::assertSame([], iterator_to_array($base->whereIn('name', [])->stream()));
+    }
+
+    public function testQueryOrdersTiesWithoutReplacingThePrimaryOrdering(): void
+    {
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, 'B'), (2, 'A'), (3, 'A'), (4, 'B')");
+        $rows = CatalogueCategory::query()->orderBy('name', 'ASC')->orderBy('code', 'DESC')->stream();
+        self::assertSame([3, 2, 4, 1], array_column(iterator_to_array($rows), 'code'));
+    }
+
+    public function testQueryRejectsUnsafeConditionsBeforeReadingRows(): void
+    {
+        $query = CatalogueCategory::query();
+        foreach ([
+            static fn () => $query->where('code', 1, '= ? OR 1 ='),
+            static fn () => $query->where('name', null, '>'),
+            static fn () => $query->orderBy('name', 'ASC, code'),
+            static fn () => $query->whereIn('missing', []),
+            static fn () => $query->orderBy('name DESC'),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('Invalid query was accepted');
+            } catch (ConfigurationException | UnknownFieldException $error) {
+                self::assertNotSame('', $error->getMessage());
+            }
+        }
+    }
+
     public function testStreamKeepsItsPlaceAcrossNestedReadsOfTheSameQuery(): void
     {
         $query = 'code > :minimum ORDER BY code';

@@ -2,6 +2,8 @@
 
 The examples use the [quick start model](../README.md#quick-start). Bind values with placeholders and keep SQL fragments under application control.
 
+For reusable filters that convert model values to database parameters, see [typed queries](typed-queries.md).
+
 ## Query helpers
 
 For custom reads without dropping to raw SQL, use the `fetch...` helpers.
