@@ -68,6 +68,7 @@ $loaded->getDirty();          // ['name' => 'Science Fiction']
 | Task | Guide |
 | --- | --- |
 | Build a PHP package on this ORM | [Extension points, domain methods and validation](docs/extending.md) |
+| Share rules with an application | [Package validation and Laravel field errors](docs/external-validation.md) |
 | Give a coding agent the ORM conventions | [Use the bundled Agent Skill](docs/agents.md) |
 | Connect to a database | [Drivers, connection sharing and schema caches](docs/connections.md) · [PostgreSQL quick start](docs/quick-start.md) |
 | Define a model | [Tables, primary keys and field mapping](docs/models.md) · [Generate a typed base class](docs/generation.md) · [Check for drift in CI](docs/generation.md#check-for-drift-in-ci) |

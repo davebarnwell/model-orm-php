@@ -55,6 +55,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 ## [Building a library on Model ORM](extending.md)
 
 - <a name="validation-hooks"></a>[Validation hooks](extending.md#validation-hooks)
+- [Share validation rules and return Laravel field errors](external-validation.md)
 - <a name="exceptions"></a>[Exceptions](extending.md#exceptions)
 
 ## Suggested reading order
