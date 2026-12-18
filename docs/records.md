@@ -148,7 +148,7 @@ Useful instance helpers:
 - `isFieldDirty($name)`: check whether a field will be written on save
 - `clearDirtyFields()`: accept current values as the baseline without saving
 - `clear()`: set all known columns to `null` and clear dirty flags
-- `toArray()`: export known columns as an associative array
+- `toArray()` exports every known column as an associative array. Use [controlled JSON output](json.md) to publish selected fields.
 
 ### Inspecting and reverting edits
 

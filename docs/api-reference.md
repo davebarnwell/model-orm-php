@@ -96,6 +96,10 @@ Sets all known columns to `null` and resets dirty tracking.
 
 Returns an associative array of known table columns and their current values.
 
+### Opt-in `jsonSerialize(): stdClass`
+
+Implement `JsonSerializable` with the [`JsonOutput` trait](json.md) and declare `#[JsonFields(...)]` on the concrete class. Only listed fields are included. Override `protected function jsonFieldValue(string $field, mixed $value): mixed` to format a domain value.
+
 ### `markFieldDirty(string $name): void`
 
 Forces a field to be written even when it matches the original. A successful write or explicit reset clears the override.

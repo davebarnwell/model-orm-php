@@ -73,6 +73,7 @@ $loaded->getDirty();          // ['name' => 'Science Fiction']
 | Define a model | [Tables, primary keys and field mapping](docs/models.md) · [Generate a typed base class](docs/generation.md) · [Check for drift in CI](docs/generation.md#check-for-drift-in-ci) |
 | Type properties or upgrade | [Casts, attributes, PHPStan and migration notes](docs/casts.md) |
 | Read or change rows | [Persistence and change tracking](docs/records.md) · [Guarded input, refresh and exceptions](docs/record-helpers.md) · [Transactions](docs/records.md#transactions) |
+| Return a model from an API | [Choose public JSON fields and format values](docs/json.md) |
 | Filter, order or stream results | [Finders, streaming, counters and SQL](docs/queries.md) |
 | Look up a method | [API reference](docs/api-reference.md) · [Guide index](docs/guide.md) · [Examples](EXAMPLE.md) |
 | Develop and test the ORM | [Repository and test setup](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) |
