@@ -16,7 +16,7 @@ Declare conversions in `protected static array $_casts` or with the repeatable c
 | `JsonArray` | `array`, `json`, `json_array` | `array` | JSON |
 | `JsonObject` | `object`, `json_object` | `object` | JSON |
 
-All casts preserve `null`. Built-ins and backed enums convert values on assignment and database reads. `toArray()` returns the PHP values. `pluck()` returns raw PDO values. Pass stored values to query parameters, for example `Status::Published->value`.
+All casts preserve `null`. Built-ins and backed enums convert values on assignment and database reads. `toArray()` returns the PHP values. `pluck()` returns raw PDO values. Pass stored values such as `Status::Published->value` to SQL fragments and dynamic finders. [Typed queries](typed-queries.md) accept the enum case itself.
 
 For `Decimal`, pass an integer or numeric string. The converter rejects floats because their precision may already have been lost. Choose storage that PDO returns as text for fractional values. SQLite numeric affinity can produce floats, so use a text column there when exact decimal strings matter.
 

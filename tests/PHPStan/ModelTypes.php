@@ -17,6 +17,11 @@ use function PHPStan\Testing\assertType;
 function modelTypes(TypedCategory $category): void
 {
     assertType('stdClass', (new PublicCategory())->jsonSerialize());
+    $query = CatalogueCategory::query()->where('name', 'Books')->whereIn('code', [1, 2])->orderBy('code');
+    assertType('Freshsauce\Model\Query<Tests\Fixtures\CatalogueCategory>', $query);
+    foreach ($query->stream() as $result) {
+        assertType('Tests\Fixtures\CatalogueCategory', $result);
+    }
     assertType('Tests\Fixtures\EditableCategory', EditableCategory::create(['name' => 'Books']));
     assertType('Tests\Fixtures\CatalogueCategory', CatalogueCategory::getByIdOrFail(42));
     assertType('Tests\Fixtures\EditableCategory', (new EditableCategory())->fill(['name' => 'Books'])->saveOrFail()->refresh());

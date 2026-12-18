@@ -308,6 +308,10 @@ Returns whether the table contains at least one row.
 
 ## Conditional reads
 
+### Opt-in `static query(): Query<static>`
+
+Use [`HasQuery`](typed-queries.md) on your model. Each `where($field, $value, $operator = '=')`, `whereIn($field, $values)`, `whereNull($field)`, `whereNotNull($field)` and `orderBy($field, $direction = 'ASC')` returns a new query. `stream()` yields the concrete model type.
+
 ### `fetchWhere(string $SQLfragment = '', array $params = [], bool $limitOne = false): array|static|null`
 
 Base helper for conditional reads.
