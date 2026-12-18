@@ -513,6 +513,21 @@ class CategoryTest extends TestCase
         }
     }
 
+    public function testJsonArrayEditsCompareTheEncodedSignOfZero(): void
+    {
+        $category = new TypedCategory(['meta_array' => [0.0]]);
+        self::assertTrue($category->save());
+        $category->meta_array = [-0.0];
+        self::assertTrue($category->isDirty('meta_array'));
+        self::assertTrue($category->save());
+        self::assertSame(['[-0]'], TypedCategory::pluck('meta_array'));
+        self::assertFalse($category->isDirty());
+        $category->meta_array = [0.0];
+        self::assertTrue($category->isDirty('meta_array'));
+        $category->meta_array = [-0.0];
+        self::assertFalse($category->isDirty());
+    }
+
     public function testRestoringJsonArrayPreservesNestedObjectsAndArrays(): void
     {
         $value = ['details' => (object) [], 'options' => ['colour' => 'red'], 'tags' => []];

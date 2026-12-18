@@ -193,7 +193,8 @@ class Model
 
         $current = $this->__get($name);
         $previous = $this->original[$name];
-        if ($current === $previous) {
+        // Arrays can compare equal in PHP yet encode differently, e.g. [0.0] and [-0.0].
+        if (!is_array($current) && !is_float($current) && $current === $previous) {
             return false;
         }
 
