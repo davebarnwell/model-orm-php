@@ -2,6 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Model\CategoryCode;
+use App\Model\CategoryRank;
+use App\Model\CategoryStatus;
+use App\Model\TypedCategory;
+use Freshsauce\Model\Cast;
+use Freshsauce\Model\CastColumn;
+use Freshsauce\Model\Exception\ConfigurationException;
+use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\InvalidDynamicMethodException;
 use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\UnknownFieldException;
@@ -23,17 +31,14 @@ class CategoryTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         // connect and setup db categorytest with table categories
-        $dsn  = getenv('MODEL_ORM_TEST_DSN') ?: 'mysql:host=127.0.0.1;port=3306';
-        $user = getenv('MODEL_ORM_TEST_USER') ?: 'root';
-        $pass = getenv('MODEL_ORM_TEST_PASS') ?: '';
-        try {
-            Freshsauce\Model\Model::connectDb($dsn, $user, $pass);
-        } catch (PDOException $e) {
-            if ($e->getCode() != 0) {
-                // throw it on
-                throw $e;
-            }
-        }
+        $dsn = getenv('MODEL_ORM_TEST_DSN');
+        $user = getenv('MODEL_ORM_TEST_USER');
+        $pass = getenv('MODEL_ORM_TEST_PASS');
+        Freshsauce\Model\Model::connectDb(
+            $dsn === false || $dsn === '' ? 'mysql:host=127.0.0.1;port=3306' : $dsn,
+            $user === false || $user === '' ? 'root' : $user,
+            $pass === false ? '' : $pass
+        );
 
         self::$driverName = Freshsauce\Model\Model::driverName();
         $sql_setup = [];
@@ -74,7 +79,11 @@ class CategoryTest extends TestCase
                 'CREATE TABLE `casted_categories` (
                  `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                  `name` VARCHAR(120) DEFAULT NULL,
-                 `quantity` INT(11) NULL,
+                 `quantity` INT(11) NULL DEFAULT 7,
+                 `status` VARCHAR(20) NULL,
+                 `effective_date` DATE NULL,
+                 `price` VARCHAR(64) NULL,
+                 `code` VARCHAR(64) NULL,
                  `rating` DOUBLE NULL,
                  `is_active` TINYINT(1) NULL,
                  `published_at` DATETIME NULL DEFAULT NULL,
@@ -119,7 +128,11 @@ class CategoryTest extends TestCase
                 'CREATE TABLE "casted_categories" (
                  "id" SERIAL PRIMARY KEY,
                  "name" VARCHAR(120) NULL,
-                 "quantity" INTEGER NULL,
+                 "quantity" INTEGER NULL DEFAULT 7,
+                 "status" VARCHAR(20) NULL,
+                 "effective_date" DATE NULL,
+                 "price" VARCHAR(64) NULL,
+                 "code" VARCHAR(64) NULL,
                  "rating" DOUBLE PRECISION NULL,
                  "is_active" BOOLEAN NULL,
                  "published_at" TIMESTAMP NULL,
@@ -167,7 +180,11 @@ class CategoryTest extends TestCase
                 'CREATE TABLE `casted_categories` (
                  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
                  `name` VARCHAR(120) NULL,
-                 `quantity` INTEGER NULL,
+                 `quantity` INTEGER NULL DEFAULT 7,
+                 `status` VARCHAR(20) NULL,
+                 `effective_date` DATE NULL,
+                 `price` VARCHAR(64) NULL,
+                 `code` VARCHAR(64) NULL,
                  `rating` REAL NULL,
                  `is_active` INTEGER NULL,
                  `published_at` TEXT NULL,
@@ -251,6 +268,7 @@ class CategoryTest extends TestCase
         }
     }
 
+    /** @param array<string, mixed> $data */
     private function createCategory(string $name, array $data = []): App\Model\Category
     {
         $category = new App\Model\Category(array_merge(['name' => $name], $data));
@@ -268,10 +286,10 @@ class CategoryTest extends TestCase
 
         $category->save(); // no Id so will insert
 
-        $this->assertEquals($category->name, $_name);
-        $this->assertNotEmpty($category->id);
-        $this->assertNotEmpty($category->created_at);
-        $this->assertNotEmpty($category->updated_at);
+        self::assertEquals($category->name, $_name);
+        self::assertNotEmpty($category->id);
+        self::assertNotEmpty($category->created_at);
+        self::assertNotEmpty($category->updated_at);
     }
 
     public function testCreateAndGetById(): void
@@ -279,22 +297,22 @@ class CategoryTest extends TestCase
         $_name    = 'SciFi';
         $category = $this->createCategory($_name);
 
-        $this->assertEquals($category->name, $_name);
-        $this->assertNotEmpty($category->id);
+        self::assertEquals($category->name, $_name);
+        self::assertNotEmpty($category->id);
 
         // read category back into a new object
         $read_category = App\Model\Category::getById($category->id);
-        $this->assertNotNull($read_category);
-        $this->assertEquals($read_category->name, $_name);
-        $this->assertEquals($read_category->id, $category->id);
-        $this->assertNotEmpty($category->created_at);
-        $this->assertNotEmpty($category->updated_at);
+        self::assertNotNull($read_category);
+        self::assertEquals($read_category->name, $_name);
+        self::assertEquals($read_category->id, $category->id);
+        self::assertNotEmpty($category->created_at);
+        self::assertNotEmpty($category->updated_at);
     }
 
     public function testFetchOneWhereReturnsNullWhenMissing(): void
     {
         $missing = App\Model\Category::fetchOneWhere('name = ?', ['__missing__' . uniqid('', true)]);
-        $this->assertNull($missing);
+        self::assertNull($missing);
     }
 
     public function testCreateAndModify(): void
@@ -302,10 +320,10 @@ class CategoryTest extends TestCase
         $_name    = 'Literature';
         $category = $this->createCategory($_name);
 
-        $this->assertEquals($category->name, $_name);
-        $this->assertNotEmpty($category->id);
-        $this->assertNotEmpty($category->created_at);
-        $this->assertNotEmpty($category->updated_at);
+        self::assertEquals($category->name, $_name);
+        self::assertNotEmpty($category->id);
+        self::assertNotEmpty($category->created_at);
+        self::assertNotEmpty($category->updated_at);
 
         $_id         = $category->id;
         $_updated_at = $category->updated_at;
@@ -315,9 +333,9 @@ class CategoryTest extends TestCase
         sleep(1); // to ensure updated_at time move forward a second at least
         $category->save();
 
-        $this->assertEquals($category->name, $_new_name);
-        $this->assertEquals($category->id, $_id);
-        $this->assertNotEquals($category->updated_at, $_updated_at);
+        self::assertEquals($category->name, $_new_name);
+        self::assertEquals($category->id, $_id);
+        self::assertNotEquals($category->updated_at, $_updated_at);
 
     }
 
@@ -326,8 +344,8 @@ class CategoryTest extends TestCase
         $category = new App\Model\Category();
         $category->clearDirtyFields();
 
-        $this->assertTrue($category->insert(false));
-        $this->assertNotEmpty($category->id);
+        self::assertTrue($category->insert(false));
+        self::assertNotEmpty($category->id);
     }
 
     public function testUpdateWithoutDirtyFieldsReturnsFalse(): void
@@ -335,7 +353,7 @@ class CategoryTest extends TestCase
         $category = $this->createCategory('Nonfiction');
         $category->clearDirtyFields();
 
-        $this->assertFalse($category->update(false));
+        self::assertFalse($category->update(false));
     }
 
     public function testFetchAllWhere(): void
@@ -354,9 +372,9 @@ class CategoryTest extends TestCase
             $category->save(); // no Id so will insert
         }
         $categories = App\Model\Category::findByName($_names);
-        $this->assertNotEmpty($categories);
-        $this->assertContainsOnlyInstancesOf('App\Model\Category', $categories);
-        $this->assertCount(count($_names), $categories);
+        self::assertNotEmpty($categories);
+        self::assertContainsOnlyInstancesOf('App\Model\Category', $categories);
+        self::assertCount(count($_names), $categories);
     }
 
     public function testModelStateHelpers(): void
@@ -364,22 +382,22 @@ class CategoryTest extends TestCase
         $category = new App\Model\Category();
         $category->clearDirtyFields();
 
-        $this->assertTrue($category->hasData());
-        $this->assertTrue($category->dataPresent());
-        $this->assertTrue(isset($category->name));
-        $this->assertNull($category->name);
-        $this->assertFalse($category->isFieldDirty('name'));
+        self::assertTrue($category->hasData());
+        self::assertTrue($category->dataPresent());
+        self::assertTrue(isset($category->name));
+        self::assertNull($category->name);
+        self::assertFalse($category->isFieldDirty('name'));
 
         $category->name = 'History';
-        $this->assertTrue($category->isFieldDirty('name'));
+        self::assertTrue($category->isFieldDirty('name'));
 
         $data = $category->toArray();
-        $this->assertSame('History', $data['name']);
-        $this->assertSame(['data', 'dirty'], $category->__sleep());
+        self::assertSame('History', $data['name']);
+        self::assertSame(['data', 'dirty'], $category->__sleep());
 
         $category->clear();
-        $this->assertNull($category->name);
-        $this->assertFalse($category->isFieldDirty('name'));
+        self::assertNull($category->name);
+        self::assertFalse($category->isFieldDirty('name'));
     }
 
     public function testSerializationRoundTripPreservesValuesAndDirtyState(): void
@@ -392,9 +410,9 @@ class CategoryTest extends TestCase
 
         $restored = unserialize(serialize($category));
 
-        $this->assertInstanceOf(App\Model\Category::class, $restored);
-        $this->assertSame('Serialized category updated', $restored->name);
-        $this->assertTrue($restored->isFieldDirty('name'));
+        self::assertInstanceOf(App\Model\Category::class, $restored);
+        self::assertSame('Serialized category updated', $restored->name);
+        self::assertTrue($restored->isFieldDirty('name'));
     }
 
     public function testMagicGetThrowsForMissingDataAndUnknownField(): void
@@ -403,13 +421,13 @@ class CategoryTest extends TestCase
         /** @var App\Model\Category $categoryWithoutConstructor */
         $categoryWithoutConstructor = $reflection->newInstanceWithoutConstructor();
 
-        $this->assertFalse($categoryWithoutConstructor->hasData());
+        self::assertFalse($categoryWithoutConstructor->hasData());
 
         try {
             $categoryWithoutConstructor->dataPresent();
-            $this->fail('Expected missing data exception.');
+            self::fail('Expected missing data exception.');
         } catch (MissingDataException $exception) {
-            $this->assertSame('No data', $exception->getMessage());
+            self::assertSame('No data', $exception->getMessage());
         }
 
         $category = new App\Model\Category();
@@ -425,29 +443,28 @@ class CategoryTest extends TestCase
         $second = $this->createCategory('Beta');
         $third = $this->createCategory('Gamma');
 
-        $this->assertNotNull($first->id);
-        $this->assertNotNull($second->id);
-        $this->assertNotNull($third->id);
+        self::assertNotNull($first->id);
+        self::assertNotNull($second->id);
+        self::assertNotNull($third->id);
 
-        $this->assertSame(3, App\Model\Category::count());
-        $this->assertSame((int) $first->id, (int) App\Model\Category::first()?->id);
-        $this->assertSame((int) $third->id, (int) App\Model\Category::last()?->id);
+        self::assertSame(3, App\Model\Category::count());
+        self::assertSame($first->id, App\Model\Category::first()?->id);
+        self::assertSame($third->id, App\Model\Category::last()?->id);
 
-        /** @var App\Model\Category[] $found */
-        $found = App\Model\Category::find((int) $second->id);
-        $this->assertCount(1, $found);
-        $this->assertSame((int) $second->id, (int) $found[0]->id);
+        $found = App\Model\Category::find($second->id);
+        self::assertCount(1, $found);
+        self::assertSame($second->id, $found[0]->id);
 
         $matching = App\Model\Category::fetchAllWhere('name IN (?, ?)', ['Alpha', 'Gamma']);
-        $this->assertCount(2, $matching);
+        self::assertCount(2, $matching);
 
-        $this->assertTrue($third->delete());
-        $this->assertTrue(App\Model\Category::deleteById((int) $second->id));
-        $this->assertFalse(App\Model\Category::deleteById(999999));
+        self::assertTrue($third->delete());
+        self::assertTrue(App\Model\Category::deleteById($second->id));
+        self::assertFalse(App\Model\Category::deleteById(999999));
 
         $statement = App\Model\Category::deleteAllWhere('name = ?', ['Alpha']);
-        $this->assertSame(1, $statement->rowCount());
-        $this->assertSame(0, App\Model\Category::count());
+        self::assertSame(1, $statement->rowCount());
+        self::assertSame(0, App\Model\Category::count());
     }
 
     public function testModelSubclassesCanShareTheInheritedConnection(): void
@@ -456,9 +473,9 @@ class CategoryTest extends TestCase
 
         $reloaded = App\Model\LegacyValidatingCategory::getById((int) $category->id);
 
-        $this->assertNotNull($reloaded);
-        $this->assertInstanceOf(App\Model\LegacyValidatingCategory::class, $reloaded);
-        $this->assertSame('Shared connection', $reloaded->name);
+        self::assertNotNull($reloaded);
+        self::assertInstanceOf(App\Model\LegacyValidatingCategory::class, $reloaded);
+        self::assertSame('Shared connection', $reloaded->name);
     }
 
     public function testCustomPrimaryKeyLifecycleWorksAcrossDrivers(): void
@@ -468,16 +485,16 @@ class CategoryTest extends TestCase
             'name' => 'Meaning',
         ]);
 
-        $this->assertTrue($category->insert(false, true));
-        $this->assertSame(42, (int) $category->code);
+        self::assertTrue($category->insert(false, true));
+        self::assertSame(42, (int) $category->code);
 
         $reloaded = App\Model\CodedCategory::getById(42);
-        $this->assertNotNull($reloaded);
-        $this->assertSame('Meaning', $reloaded->name);
+        self::assertNotNull($reloaded);
+        self::assertSame('Meaning', $reloaded->name);
 
         $reloaded->name = 'Updated meaning';
-        $this->assertTrue($reloaded->save());
-        $this->assertSame('Updated meaning', App\Model\CodedCategory::getById(42)?->name);
+        self::assertTrue($reloaded->save());
+        self::assertSame('Updated meaning', App\Model\CodedCategory::getById(42)?->name);
     }
 
     public function testMetadataRefreshAllowsNewColumnsWithoutReconnect(): void
@@ -486,7 +503,7 @@ class CategoryTest extends TestCase
             'name' => 'Before refresh',
             'description' => 'ignored until refresh',
         ]);
-        $this->assertFalse(isset($withoutRefresh->description));
+        self::assertFalse(isset($withoutRefresh->description));
 
         if (self::$driverName === 'mysql') {
             Freshsauce\Model\Model::execute(
@@ -508,26 +525,26 @@ class CategoryTest extends TestCase
             'name' => 'After refresh',
             'description' => 'captured after refresh',
         ]);
-        $this->assertSame('captured after refresh', $withRefresh->description);
-        $this->assertTrue($withRefresh->save());
-        $this->assertSame('captured after refresh', App\Model\MetadataRefreshCategory::getById((int) $withRefresh->id)?->description);
+        self::assertSame('captured after refresh', $withRefresh->description);
+        self::assertTrue($withRefresh->save());
+        self::assertSame('captured after refresh', App\Model\MetadataRefreshCategory::getById((int) $withRefresh->id)?->description);
     }
 
     public function testSchemaQualifiedPostgresTablesWork(): void
     {
         if (self::$driverName !== 'pgsql') {
-            $this->markTestSkipped('Schema-qualified table coverage is PostgreSQL-specific.');
+            self::markTestSkipped('Schema-qualified table coverage is PostgreSQL-specific.');
         }
 
         $category = new App\Model\SchemaQualifiedCategory([
             'name' => 'Namespaced category',
         ]);
 
-        $this->assertTrue($category->save());
+        self::assertTrue($category->save());
         $reloaded = App\Model\SchemaQualifiedCategory::getById((int) $category->id);
 
-        $this->assertNotNull($reloaded);
-        $this->assertSame('Namespaced category', $reloaded->name);
+        self::assertNotNull($reloaded);
+        self::assertSame('Namespaced category', $reloaded->name);
     }
 
     public function testInsertAndUpdateCanOptOutOfAutomaticTimestamps(): void
@@ -536,18 +553,18 @@ class CategoryTest extends TestCase
             'name' => 'No automatic timestamps',
         ]);
 
-        $this->assertTrue($category->insert(false));
-        $this->assertNull($category->created_at);
-        $this->assertNull($category->updated_at);
+        self::assertTrue($category->insert(false));
+        self::assertNull($category->created_at);
+        self::assertNull($category->updated_at);
 
         $category->name = 'Still no automatic timestamps';
-        $this->assertTrue($category->update(false));
-        $this->assertNull($category->updated_at);
+        self::assertTrue($category->update(false));
+        self::assertNull($category->updated_at);
 
         $reloaded = App\Model\Category::getById((int) $category->id);
-        $this->assertNotNull($reloaded);
-        $this->assertNull($reloaded->created_at);
-        $this->assertNull($reloaded->updated_at);
+        self::assertNotNull($reloaded);
+        self::assertNull($reloaded->created_at);
+        self::assertNull($reloaded->updated_at);
     }
 
     public function testModelConfigurationCanDisableAutomaticTimestamps(): void
@@ -556,18 +573,18 @@ class CategoryTest extends TestCase
             'name' => 'Config-disabled timestamps',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertNull($category->created_at);
-        $this->assertNull($category->updated_at);
+        self::assertTrue($category->save());
+        self::assertNull($category->created_at);
+        self::assertNull($category->updated_at);
 
         $category->name = 'Still config-disabled';
-        $this->assertTrue($category->save());
-        $this->assertNull($category->updated_at);
+        self::assertTrue($category->save());
+        self::assertNull($category->updated_at);
 
         $reloaded = App\Model\DisabledTimestampCategory::getById((int) $category->id);
-        $this->assertNotNull($reloaded);
-        $this->assertNull($reloaded->created_at);
-        $this->assertNull($reloaded->updated_at);
+        self::assertNotNull($reloaded);
+        self::assertNull($reloaded->created_at);
+        self::assertNull($reloaded->updated_at);
     }
 
     public function testCustomTimestampColumnsCanBeConfiguredPerModel(): void
@@ -576,23 +593,23 @@ class CategoryTest extends TestCase
             'name' => 'Custom timestamps',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertNotEmpty($category->created_on);
-        $this->assertNotEmpty($category->modified_on);
+        self::assertTrue($category->save());
+        self::assertNotEmpty($category->created_on);
+        self::assertNotEmpty($category->modified_on);
 
         $createdOn = $category->created_on;
         $modifiedOn = $category->modified_on;
 
         $category->name = 'Custom timestamps updated';
         sleep(1);
-        $this->assertTrue($category->save());
-        $this->assertSame($createdOn, $category->created_on);
-        $this->assertNotSame($modifiedOn, $category->modified_on);
+        self::assertTrue($category->save());
+        self::assertSame($createdOn, $category->created_on);
+        self::assertNotSame($modifiedOn, $category->modified_on);
 
         $reloaded = App\Model\CustomTimestampCategory::getById((int) $category->id);
-        $this->assertNotNull($reloaded);
-        $this->assertSame($category->created_on, $reloaded->created_on);
-        $this->assertSame($category->modified_on, $reloaded->modified_on);
+        self::assertNotNull($reloaded);
+        self::assertSame($category->created_on, $reloaded->created_on);
+        self::assertSame($category->modified_on, $reloaded->modified_on);
     }
 
     public function testAttributeCastingPersistsAndHydratesSupportedTypes(): void
@@ -608,28 +625,181 @@ class CategoryTest extends TestCase
             'meta_object' => (object) ['featured' => true, 'score' => 9],
         ]);
 
-        $this->assertSame(7, $category->quantity);
-        $this->assertSame(4.5, $category->rating);
-        $this->assertTrue($category->is_active);
-        $this->assertInstanceOf(DateTimeImmutable::class, $category->published_at);
-        $this->assertSame('2026-03-08 15:16:17', $category->published_at->format('Y-m-d H:i:s'));
-        $this->assertIsArray($category->meta_array);
-        $this->assertIsObject($category->meta_object);
+        self::assertSame(7, $category->quantity);
+        self::assertSame(4.5, $category->rating);
+        self::assertTrue($category->is_active);
+        self::assertInstanceOf(DateTimeImmutable::class, $category->published_at);
+        self::assertSame('2026-03-08 15:16:17', $category->published_at->format('Y-m-d H:i:s'));
+        self::assertIsArray($category->meta_array);
+        self::assertIsObject($category->meta_object);
 
-        $this->assertTrue($category->save());
+        self::assertTrue($category->save());
 
         $reloaded = App\Model\CastedCategory::getById((int) $category->id);
-        $this->assertNotNull($reloaded);
-        $this->assertSame(7, $reloaded->quantity);
-        $this->assertSame(4.5, $reloaded->rating);
-        $this->assertTrue($reloaded->is_active);
-        $this->assertInstanceOf(DateTimeImmutable::class, $reloaded->published_at);
-        $this->assertSame('2026-03-08 15:16:17', $reloaded->published_at->format('Y-m-d H:i:s'));
-        $this->assertSame(['tags' => ['fiction', 'history'], 'count' => 2], $reloaded->meta_array);
+        self::assertNotNull($reloaded);
+        self::assertSame(7, $reloaded->quantity);
+        self::assertSame(4.5, $reloaded->rating);
+        self::assertTrue($reloaded->is_active);
+        self::assertInstanceOf(DateTimeImmutable::class, $reloaded->published_at);
+        self::assertSame('2026-03-08 15:16:17', $reloaded->published_at->format('Y-m-d H:i:s'));
+        self::assertSame(['tags' => ['fiction', 'history'], 'count' => 2], $reloaded->meta_array);
         $metaObject = $reloaded->meta_object;
-        $this->assertInstanceOf(stdClass::class, $metaObject);
-        $this->assertTrue($metaObject->featured);
-        $this->assertSame(9, $metaObject->score);
+        self::assertInstanceOf(stdClass::class, $metaObject);
+        self::assertTrue($metaObject->featured);
+        self::assertSame(9, $metaObject->score);
+    }
+
+    public function testLegacyCastAliasesStillRoundTrip(): void
+    {
+        $model = new class ([
+            'rating' => '2.5',
+            'quantity' => '7',
+            'meta_array' => ['name' => 'books'],
+            'meta_object' => (object) ['featured' => true],
+        ]) extends \Freshsauce\Model\Model {
+            protected static $_tableName = 'casted_categories';
+            protected static array $_casts = [
+                'rating' => 'double',
+                'quantity' => 'real',
+                'meta_array' => 'json_array',
+                'meta_object' => 'json_object',
+            ];
+        };
+        self::assertTrue($model->save());
+        $loaded = $model::first();
+        self::assertNotNull($loaded);
+        self::assertSame(2.5, $loaded->__get('rating'));
+        self::assertSame(7.0, $loaded->__get('quantity'));
+        self::assertSame(['name' => 'books'], $loaded->__get('meta_array'));
+        self::assertEquals((object) ['featured' => true], $loaded->__get('meta_object'));
+    }
+
+    public function testOnlySuppliedFieldsOverrideDatabaseDefaults(): void
+    {
+        $category = new TypedCategory();
+        self::assertNull($category->quantity);
+        self::assertFalse($category->isFieldDirty('quantity'));
+        self::assertTrue($category->save());
+        self::assertIsInt($category->id);
+        self::assertSame(CategoryRank::Featured, TypedCategory::getById($category->id)?->quantity);
+
+        $explicit = new TypedCategory(['quantity' => null]);
+        self::assertTrue($explicit->isFieldDirty('quantity'));
+        self::assertTrue($explicit->save());
+        self::assertSame([null], TypedCategory::pluck('quantity', 'id = ?', [$explicit->id]));
+    }
+
+    public function testUtcAndBooleanStorage(): void
+    {
+        $instant = new DateTimeImmutable('2026-01-01T01:30:00+02:00');
+        $category = new TypedCategory([
+            'is_active' => false,
+            'published_at' => $instant,
+            'effective_date' => $instant,
+        ]);
+        self::assertTrue($category->save());
+        self::assertSame('2025-12-31 23:30:00', TypedCategory::pluck('published_at')[0]);
+        self::assertSame('2026-01-01', TypedCategory::pluck('effective_date')[0]);
+        self::assertContains(TypedCategory::pluck('is_active')[0], [false, 0, '0']);
+        self::assertSame('+02:00', $instant->format('P'));
+
+        $loaded = TypedCategory::first();
+        self::assertNotNull($loaded);
+        self::assertSame($instant->getTimestamp(), $loaded->published_at?->getTimestamp());
+        self::assertSame('2026-01-01 00:00:00', $loaded->effective_date?->format('Y-m-d H:i:s'));
+        self::assertFalse($loaded->is_active);
+        $loaded->is_active = true;
+        self::assertTrue($loaded->save());
+        self::assertTrue(TypedCategory::first()?->is_active);
+    }
+
+    public function testTypedCastsRoundTripAndPreserveNulls(): void
+    {
+        $category = new TypedCategory([
+            'name' => 123,
+            'quantity' => '0',
+            'status' => 'draft',
+            'code' => new CategoryCode('ABC'),
+            'price' => '12345678901234567890.1200',
+            'meta_array' => ['featured' => false],
+            'meta_object' => (object) ['id' => 7],
+            'rating' => '4.5',
+        ]);
+        self::assertSame('123', $category->name);
+        self::assertSame(CategoryStatus::Draft, $category->status);
+        self::assertSame(CategoryRank::Standard, $category->quantity);
+        self::assertTrue($category->save());
+        self::assertSame(['abc'], TypedCategory::pluck('code'));
+        self::assertSame(['draft'], TypedCategory::pluck('status'));
+
+        $loaded = TypedCategory::first();
+        self::assertNotNull($loaded);
+        self::assertSame($category->id, $loaded->id);
+        self::assertSame(CategoryStatus::Draft, $loaded->status);
+        self::assertSame(CategoryRank::Standard, $loaded->quantity);
+        self::assertSame('ABC', $loaded->code?->value);
+        self::assertFalse($loaded->isFieldDirty('code'));
+        self::assertSame('12345678901234567890.1200', $loaded->price);
+        self::assertSame(4.5, $loaded->rating);
+        self::assertSame(['featured' => false], $loaded->meta_array);
+        self::assertEquals((object) ['id' => 7], $loaded->meta_object);
+
+        $loaded->status = CategoryStatus::Published;
+        $loaded->quantity = null;
+        $loaded->code = null;
+        self::assertTrue($loaded->save());
+        $updated = TypedCategory::first();
+        self::assertNotNull($updated);
+        self::assertSame(CategoryStatus::Published, $updated->status);
+        self::assertNull($updated->code);
+        self::assertNull($updated->quantity);
+    }
+
+    public function testChildAttributesOverrideInheritedCastsAndRespectExplicitMap(): void
+    {
+        $child = new #[CastColumn('price', 'int')] #[CastColumn('name', Cast::Integer)] class ([
+            'price' => '23', 'status' => 'draft', 'name' => 123,
+        ]) extends TypedCategory {
+        };
+
+        self::assertSame(23, $child->toArray()['price']);
+        self::assertSame(CategoryStatus::Draft, $child->status);
+        self::assertSame('123', $child->name);
+        self::assertSame('23', (new TypedCategory(['price' => '23']))->price);
+    }
+
+    public function testDuplicateCastAttributesFailClearly(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('Duplicate CastColumn for [price]');
+        new #[CastColumn('price', 'int')] #[CastColumn('price', 'float')] class extends TypedCategory {
+        };
+    }
+
+    public function testInvalidEnumValueIsRejectedOnRead(): void
+    {
+        TypedCategory::execute('INSERT INTO casted_categories (status) VALUES (?)', ['unknown']);
+        $this->expectException(ModelException::class);
+        $this->expectExceptionMessage('[status]');
+        TypedCategory::first();
+    }
+
+    public function testInvalidIntegerEnumInputCannotBecomeZero(): void
+    {
+        $this->expectException(ModelException::class);
+        new TypedCategory(['quantity' => 'invalid']);
+    }
+
+    public function testDecimalCastRejectsLossyFloats(): void
+    {
+        $this->expectException(ModelException::class);
+        new TypedCategory(['price' => 0.1]);
+    }
+
+    public function testSingleFieldLookupValidatesOrdering(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        TypedCategory::fetchOneWhereMatchingSingleField('name', ['books'], 'ASC, id');
     }
 
     public function testModelsWithoutTimestampColumnsSaveNormally(): void
@@ -638,9 +808,9 @@ class CategoryTest extends TestCase
             'name' => 'Untimed',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertNotNull($category->id);
-        $this->assertSame('Untimed', App\Model\UntimedCategory::getById((int) $category->id)?->name);
+        self::assertTrue($category->save());
+        self::assertNotNull($category->id);
+        self::assertSame('Untimed', App\Model\UntimedCategory::getById($category->id)?->name);
     }
 
     public function testUpdateTreatsExistingRowAsSuccessWhenDriverReportsZeroChangedRows(): void
@@ -648,35 +818,35 @@ class CategoryTest extends TestCase
         $category = $this->createCategory('No-op update');
         $category->name = 'No-op update';
 
-        $this->assertTrue($category->update(false));
-        $this->assertFalse($category->isFieldDirty('name'));
+        self::assertTrue($category->update(false));
+        self::assertFalse($category->isFieldDirty('name'));
     }
 
     public function testFocusedQueryHelpers(): void
     {
-        $this->assertFalse(App\Model\Category::exists());
-        $this->assertFalse(App\Model\Category::existsWhere('name = ?', ['Alpha']));
+        self::assertFalse(App\Model\Category::exists());
+        self::assertFalse(App\Model\Category::existsWhere('name = ?', ['Alpha']));
 
         $this->createCategory('Alpha');
         $this->createCategory('Gamma');
         $this->createCategory('Beta');
 
-        $this->assertTrue(App\Model\Category::exists());
-        $this->assertTrue(App\Model\Category::existsWhere('name = ?', ['Alpha']));
-        $this->assertFalse(App\Model\Category::existsWhere('name = ?', ['Delta']));
+        self::assertTrue(App\Model\Category::exists());
+        self::assertTrue(App\Model\Category::existsWhere('name = ?', ['Alpha']));
+        self::assertFalse(App\Model\Category::existsWhere('name = ?', ['Delta']));
 
         $ordered = App\Model\Category::fetchAllWhereOrderedBy('name', 'DESC');
-        $this->assertSame(['Gamma', 'Beta', 'Alpha'], array_map(
+        self::assertSame(['Gamma', 'Beta', 'Alpha'], array_map(
             static fn (App\Model\Category $category): ?string => $category->name,
             $ordered
         ));
 
         $top = App\Model\Category::fetchOneWhereOrderedBy('name', 'DESC');
-        $this->assertNotNull($top);
-        $this->assertSame('Gamma', $top->name);
+        self::assertNotNull($top);
+        self::assertSame('Gamma', $top->name);
 
         $names = App\Model\Category::pluck('name', '', [], 'name', 'ASC', 2);
-        $this->assertSame(['Alpha', 'Beta'], $names);
+        self::assertSame(['Alpha', 'Beta'], $names);
     }
 
     public function testDynamicFindersCamelCase(): void
@@ -690,30 +860,30 @@ class CategoryTest extends TestCase
         }
 
         $categories = App\Model\Category::findByName($_names);
-        $this->assertCount(count($_names), $categories);
+        self::assertCount(count($_names), $categories);
 
         $one = App\Model\Category::findOneByName($_names[0]);
-        $this->assertNotNull($one);
-        $this->assertSame($_names[0], $one->name);
+        self::assertNotNull($one);
+        self::assertSame($_names[0], $one->name);
 
         $first = App\Model\Category::firstByName($_names);
-        $this->assertNotNull($first);
-        $this->assertContains($first->name, $_names);
+        self::assertNotNull($first);
+        self::assertContains($first->name, $_names);
 
         $last = App\Model\Category::lastByName($_names);
-        $this->assertNotNull($last);
-        $this->assertContains($last->name, $_names);
+        self::assertNotNull($last);
+        self::assertContains($last->name, $_names);
 
         $count = App\Model\Category::countByName($_names);
-        $this->assertSame(count($_names), $count);
+        self::assertSame(count($_names), $count);
     }
 
     public function testDynamicFindersCamelCaseResolveSnakeCaseColumns(): void
     {
         $category = $this->createCategory('Timestamp_' . uniqid('', true));
         $one = App\Model\Category::findOneByUpdatedAt($category->updated_at);
-        $this->assertNotNull($one);
-        $this->assertSame((int) $category->id, (int) $one->id);
+        self::assertNotNull($one);
+        self::assertSame((int) $category->id, (int) $one->id);
     }
 
     public function testDynamicFindersSnakeCaseEmitDeprecation(): void
@@ -726,7 +896,7 @@ class CategoryTest extends TestCase
             $this->createCategory($_name);
         }
 
-        $this->assertSame(count($_names), $this->captureUserDeprecation(
+        self::assertSame(count($_names), $this->captureUserDeprecation(
             'Dynamic snake_case model methods are deprecated. Use countByName instead of count_by_name.',
             static fn () => App\Model\Category::__callStatic('count_by_name', [$_names])
         ));
@@ -736,31 +906,31 @@ class CategoryTest extends TestCase
             'Dynamic snake_case model methods are deprecated. Use findByName instead of find_by_name.',
             static fn () => App\Model\Category::__callStatic('find_by_name', [$_names])
         );
-        $this->assertCount(count($_names), $categories);
+        self::assertCount(count($_names), $categories);
 
         /** @var App\Model\Category|null $one */
         $one = $this->captureUserDeprecation(
             'Dynamic snake_case model methods are deprecated. Use findOneByName instead of findOne_by_name.',
             static fn () => App\Model\Category::__callStatic('findOne_by_name', [$_names[0]])
         );
-        $this->assertNotNull($one);
-        $this->assertSame($_names[0], $one->name);
+        self::assertNotNull($one);
+        self::assertSame($_names[0], $one->name);
 
         /** @var App\Model\Category|null $first */
         $first = $this->captureUserDeprecation(
             'Dynamic snake_case model methods are deprecated. Use firstByName instead of first_by_name.',
             static fn () => App\Model\Category::__callStatic('first_by_name', [$_names])
         );
-        $this->assertNotNull($first);
-        $this->assertContains($first->name, $_names);
+        self::assertNotNull($first);
+        self::assertContains($first->name, $_names);
 
         /** @var App\Model\Category|null $last */
         $last = $this->captureUserDeprecation(
             'Dynamic snake_case model methods are deprecated. Use lastByName instead of last_by_name.',
             static fn () => App\Model\Category::__callStatic('last_by_name', [$_names])
         );
-        $this->assertNotNull($last);
-        $this->assertContains($last->name, $_names);
+        self::assertNotNull($last);
+        self::assertContains($last->name, $_names);
     }
 
     public function testInsertAllowsExplicitPrimaryKey(): void
@@ -770,16 +940,16 @@ class CategoryTest extends TestCase
             'name' => 'With explicit id',
         ]);
 
-        $this->assertTrue($category->insert(false, true));
-        $this->assertSame(999, (int) $category->id);
-        $this->assertSame(999, (int) App\Model\Category::getById(999)?->id);
+        self::assertTrue($category->insert(false, true));
+        self::assertSame(999, (int) $category->id);
+        self::assertSame(999, (int) App\Model\Category::getById(999)?->id);
     }
 
     public function testUtilityHelpers(): void
     {
-        $this->assertSame('?,?,?', App\Model\Category::createInClausePlaceholders([1, 2, 3]));
-        $this->assertSame('1970-01-01 00:00:00', App\Model\Category::datetimeToMysqldatetime('not-a-date'));
-        $this->assertSame('2023-11-14 22:13:20', App\Model\Category::datetimeToMysqldatetime(1700000000));
+        self::assertSame('?,?,?', App\Model\Category::createInClausePlaceholders([1, 2, 3]));
+        self::assertSame('1970-01-01 00:00:00', App\Model\Category::datetimeToMysqldatetime('not-a-date'));
+        self::assertSame('2023-11-14 22:13:20', App\Model\Category::datetimeToMysqldatetime(1700000000));
     }
 
     public function testUnknownDynamicMethodThrows(): void
@@ -802,13 +972,13 @@ class CategoryTest extends TestCase
     {
         $this->createCategory('Empty array control');
 
-        $this->assertSame([], App\Model\Category::findByName([]));
-        $this->assertNull(App\Model\Category::findOneByName([]));
-        $this->assertNull(App\Model\Category::firstByName([]));
-        $this->assertNull(App\Model\Category::lastByName([]));
-        $this->assertSame(0, App\Model\Category::countByName([]));
-        $this->assertSame([], App\Model\Category::fetchAllWhereMatchingSingleField('name', []));
-        $this->assertNull(App\Model\Category::fetchOneWhereMatchingSingleField('name', [], 'ASC'));
+        self::assertSame([], App\Model\Category::findByName([]));
+        self::assertNull(App\Model\Category::findOneByName([]));
+        self::assertNull(App\Model\Category::firstByName([]));
+        self::assertNull(App\Model\Category::lastByName([]));
+        self::assertSame(0, App\Model\Category::countByName([]));
+        self::assertSame([], App\Model\Category::fetchAllWhereMatchingSingleField('name', []));
+        self::assertNull(App\Model\Category::fetchOneWhereMatchingSingleField('name', [], 'ASC'));
     }
 
     public function testInstanceValidationHooksCanInspectCurrentState(): void
@@ -817,16 +987,16 @@ class CategoryTest extends TestCase
             'name' => 'Validated insert',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertSame(
+        self::assertTrue($category->save());
+        self::assertSame(
             ['save:Validated insert', 'insert:Validated insert'],
             App\Model\ValidatingCategory::$validationLog
         );
 
         App\Model\ValidatingCategory::$validationLog = [];
         $category->name = 'Validated update';
-        $this->assertTrue($category->save());
-        $this->assertSame(
+        self::assertTrue($category->save());
+        self::assertSame(
             ['save:Validated update', 'update:Validated update'],
             App\Model\ValidatingCategory::$validationLog
         );
@@ -849,11 +1019,11 @@ class CategoryTest extends TestCase
             'name' => 'Legacy validation',
         ]);
 
-        $this->assertTrue($category->save());
+        self::assertTrue($category->save());
         $category->name = 'Legacy validation updated';
-        $this->assertTrue($category->save());
+        self::assertTrue($category->save());
 
-        $this->assertSame(2, App\Model\LegacyValidatingCategory::$validateCalls);
+        self::assertSame(2, App\Model\LegacyValidatingCategory::$validateCalls);
     }
 
     public function testStrictFieldModeRejectsUnknownFieldsWhenConfiguredPerModel(): void
@@ -885,13 +1055,12 @@ class CategoryTest extends TestCase
         $category = new App\Model\StrictCategory();
         $category->__set('updatedAt', '2026-03-08 12:00:00');
 
-        $this->assertSame('2026-03-08 12:00:00', $category->updated_at);
-        $this->assertTrue($category->isFieldDirty('updated_at'));
+        self::assertSame('2026-03-08 12:00:00', $category->updated_at);
+        self::assertTrue($category->isFieldDirty('updated_at'));
     }
 
     public function testTransactionHelperCommitsOnSuccess(): void
     {
-        /** @var int $id */
         $id = App\Model\Category::transaction(function (): int {
             $category = new App\Model\Category([
                 'name' => 'Transactional commit',
@@ -901,48 +1070,49 @@ class CategoryTest extends TestCase
             return (int) $category->id;
         });
 
-        $this->assertSame(1, App\Model\Category::count());
-        $this->assertSame('Transactional commit', App\Model\Category::getById($id)?->name);
+        self::assertSame(1, App\Model\Category::count());
+        self::assertSame('Transactional commit', App\Model\Category::getById($id)?->name);
     }
 
     public function testTransactionHelperRollsBackOnFailure(): void
     {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Force rollback');
+
         try {
             App\Model\Category::transaction(function (): void {
                 $category = new App\Model\Category([
                     'name' => 'Transactional rollback',
                 ]);
-                $category->save();
+                self::assertTrue($category->save());
+                self::assertSame(1, App\Model\Category::count());
 
                 throw new RuntimeException('Force rollback');
             });
-            $this->fail('Expected transaction helper to rethrow callback exceptions.');
-        } catch (RuntimeException $exception) {
-            $this->assertSame('Force rollback', $exception->getMessage());
+        } finally {
+            self::assertSame(0, App\Model\Category::count());
         }
-
-        $this->assertSame(0, App\Model\Category::count());
     }
 
     public function testManualTransactionWrappersOperateOnCurrentConnection(): void
     {
-        $this->assertTrue(App\Model\Category::beginTransaction());
+        self::assertTrue(App\Model\Category::beginTransaction());
 
         $category = new App\Model\Category([
             'name' => 'Manual transaction',
         ]);
-        $this->assertTrue($category->save());
-        $this->assertTrue(App\Model\Category::rollBack());
-        $this->assertSame(0, App\Model\Category::count());
+        self::assertTrue($category->save());
+        self::assertTrue(App\Model\Category::rollBack());
+        self::assertSame(0, App\Model\Category::count());
 
-        $this->assertTrue(App\Model\Category::beginTransaction());
+        self::assertTrue(App\Model\Category::beginTransaction());
 
         $category = new App\Model\Category([
             'name' => 'Manual transaction committed',
         ]);
-        $this->assertTrue($category->save());
-        $this->assertTrue(App\Model\Category::commit());
-        $this->assertSame(1, App\Model\Category::count());
+        self::assertTrue($category->save());
+        self::assertTrue(App\Model\Category::commit());
+        self::assertSame(1, App\Model\Category::count());
     }
 
     private function captureUserDeprecation(string $expectedMessage, callable $callback): mixed
@@ -964,7 +1134,7 @@ class CategoryTest extends TestCase
             restore_error_handler();
         }
 
-        $this->assertSame($expectedMessage, $captured);
+        self::assertSame($expectedMessage, $captured);
 
         return $result;
     }

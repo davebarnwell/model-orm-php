@@ -13,7 +13,7 @@ Thanks for contributing to `model-orm-php`. The project aims to stay small, prac
 
 Requirements:
 
-- PHP `8.3+`
+- PHP `8.4+`
 - `ext-pdo`
 - A PDO driver for the database you want to test against, usually `pdo_mysql` or `pdo_pgsql`
 - Composer
@@ -43,7 +43,7 @@ Run the test suite:
 vendor/bin/phpunit -c phpunit.xml.dist
 ```
 
-Run static analysis:
+PHPStan runs at `level: max` with `phpstan-strict-rules` across the library, example models and tests. Add type assertions in `tests/PHPStan/ModelTypes.php` for public inference changes.
 
 ```bash
 vendor/bin/phpstan analyse -c phpstan.neon

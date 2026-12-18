@@ -17,6 +17,8 @@ class ValidatingCategory extends \Freshsauce\Model\Model
      */
     public static array $validationLog = [];
 
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'categories';
 
     protected function validateForSave(): void

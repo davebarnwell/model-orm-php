@@ -64,17 +64,17 @@ class SqliteModelTest extends TestCase
             'name' => 'SQLite Fiction',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertSame('SQLite Fiction', $category->name);
-        $this->assertSame('1', (string) $category->id);
-        $this->assertNotEmpty($category->created_at);
-        $this->assertNotEmpty($category->updated_at);
+        self::assertTrue($category->save());
+        self::assertSame('SQLite Fiction', $category->name);
+        self::assertSame('1', (string) $category->id);
+        self::assertNotEmpty($category->created_at);
+        self::assertNotEmpty($category->updated_at);
 
         /** @var App\Model\SqliteCategory|null $reloaded */
         $reloaded = App\Model\SqliteCategory::getById((int) $category->id);
 
-        $this->assertNotNull($reloaded);
-        $this->assertSame('SQLite Fiction', $reloaded->name);
+        self::assertNotNull($reloaded);
+        self::assertSame('SQLite Fiction', $reloaded->name);
     }
 
     public function testPreparedStatementsStayBoundToTheirOwnConnection(): void
@@ -103,10 +103,10 @@ class SqliteModelTest extends TestCase
         /** @var App\Model\IsolatedConnectionCategoryB|null $fromB */
         $fromB = App\Model\IsolatedConnectionCategoryB::fetchOneWhere('`id` = ?', [1]);
 
-        $this->assertNotNull($fromA);
-        $this->assertNotNull($fromB);
-        $this->assertSame('from-a', $fromA->name);
-        $this->assertSame('from-b', $fromB->name);
+        self::assertNotNull($fromA);
+        self::assertNotNull($fromB);
+        self::assertSame('from-a', $fromA->name);
+        self::assertSame('from-b', $fromB->name);
     }
 
     public function testSaveUpdatesWhenCustomIntegerPrimaryKeyIsZero(): void
@@ -121,9 +121,9 @@ class SqliteModelTest extends TestCase
             'name' => 'after',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertSame(1, App\Model\SqliteCodeCategory::count());
-        $this->assertSame('after', App\Model\SqliteCodeCategory::fetchOneWhere('code = ?', [0])?->name);
+        self::assertTrue($category->save());
+        self::assertSame(1, App\Model\SqliteCodeCategory::count());
+        self::assertSame('after', App\Model\SqliteCodeCategory::fetchOneWhere('code = ?', [0])?->name);
     }
 
     public function testSaveUpdatesWhenCustomStringPrimaryKeyIsZeroLike(): void
@@ -138,8 +138,8 @@ class SqliteModelTest extends TestCase
             'name' => 'after',
         ]);
 
-        $this->assertTrue($category->save());
-        $this->assertSame(1, App\Model\SqliteStringCodeCategory::count());
-        $this->assertSame('after', App\Model\SqliteStringCodeCategory::fetchOneWhere('code = ?', ['0'])?->name);
+        self::assertTrue($category->save());
+        self::assertSame(1, App\Model\SqliteStringCodeCategory::count());
+        self::assertSame('after', App\Model\SqliteStringCodeCategory::fetchOneWhere('code = ?', ['0'])?->name);
     }
 }

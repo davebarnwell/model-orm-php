@@ -40,9 +40,15 @@ Optional. Defaults to `updated_at`. Set to a different column name to customise 
 
 ### `protected static array $_casts`
 
-Optional. Field cast map. Supported cast types are `integer`, `float`, `boolean`, `datetime`, `array`, and `object`.
+Maps column names to `Cast` cases, legacy string aliases, backed enum classes or `AttributeCast<T>` classes. See the [cast table and examples](guide.md#attribute-casting). Datetimes are written in UTC. Nulls bypass conversion.
 
-For `datetime`, string values are interpreted as UTC wall-time values. Prefer `DATETIME`-style columns, or ensure the connection session timezone is UTC when using database types that perform timezone conversion.
+### `#[CastColumn(string $column, Cast|string $cast)]`
+
+Repeatable class attribute in `Freshsauce\Model`. The cast map wins over attributes. Child declarations override inherited attributes. Repeating a column on one class raises `ConfigurationException`.
+
+### `AttributeCast<T>`
+
+Implement `fromDatabase(mixed $value): mixed` returning `T` and `toDatabase(mixed $value): int|float|string|bool|null` accepting `T`. Assign values of type `T` directly. The ORM reuses a single converter per class.
 
 ### `public static $_db`
 
@@ -64,7 +70,7 @@ Returns `true` when data is present, otherwise throws `MissingDataException`.
 
 ### `hydrate(array $data): void`
 
-Maps known table columns from the input array onto the model. Unknown keys are ignored.
+Maps known table columns from the input array onto the model. Unknown keys are ignored. Only supplied fields are marked dirty. Omitted columns retain SQL defaults on insert unless automatically timestamped.
 
 ### `clear(): void`
 
@@ -166,7 +172,7 @@ Rolls back the current transaction on the current model connection.
 
 ### `transaction(callable $callback): mixed`
 
-Runs the callback inside a transaction and returns the callback result.
+Runs the callback inside a transaction and returns the callback result. PHPStan preserves the callback return type.
 
 Behavior:
 
@@ -253,7 +259,7 @@ Returns the row with the highest primary key value, or `null`.
 
 ### `find($id)`
 
-Returns an array of model instances matching the primary key value.
+Returns a `list<static>` matching the primary key value.
 
 This is intentionally different from `getById()`, which returns a single instance or `null`.
 
@@ -272,6 +278,8 @@ Returns whether the table contains at least one row.
 Base helper for conditional reads.
 
 Pass only the fragment that belongs after `WHERE`.
+
+PHPStan infers `list<static>` when `$limitOne` is false and `static|null` when true.
 
 ### `fetchAllWhere(string $SQLfragment = '', array $params = []): array`
 
@@ -351,6 +359,8 @@ Those methods emit `E_USER_DEPRECATED`.
 
 Returns one row for a single-column match.
 
+The order must be `ASC` or `DESC` (case-insensitive). Invalid directions raise `ConfigurationException` for non-empty lookups.
+
 ### `fetchAllWhereMatchingSingleField(string $fieldname, mixed $match): array`
 
 Returns all rows for a single-column match.
@@ -359,7 +369,7 @@ Returns all rows for a single-column match.
 
 ### `validate(): bool`
 
-Legacy static validation hook. Returns `true` by default.
+Deprecated in PHPDoc. Returns `true` by default. Migrate to `validateForSave()` using the [migration guide](guide.md#modernising-existing-models).
 
 ### `validateForSave(): void`
 

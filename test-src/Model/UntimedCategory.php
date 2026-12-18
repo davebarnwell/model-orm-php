@@ -10,5 +10,7 @@ namespace App\Model;
  */
 class UntimedCategory extends \Freshsauce\Model\Model
 {
+    protected static array $_casts = ['id' => 'integer'];
+
     protected static $_tableName = 'untimed_categories';
 }

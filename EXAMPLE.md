@@ -213,7 +213,7 @@ class Category extends Freshsauce\Model\Model
 
 Override `validateForInsert()` or `validateForUpdate()` when the rules are operation-specific.
 
-The legacy static `validate()` method remains supported for backward compatibility.
+The legacy static `validate()` method is deprecated in PHPDoc and remains callable. Prefer `validateForSave()`.
 
 ## Strict field mode
 

@@ -1,28 +1,43 @@
-# Roadmap
+# Lightweight ORM roadmap
 
-This roadmap now tracks only the remaining optional backlog for `freshsauce/model`.
+Keep the library usable with PHP and PDO alone. Optional tooling belongs in development dependencies. The phase numbers below refer to the typed ORM roadmap. The earlier roadmap delivered its CRUD, validation, timestamp, transaction and basic casting work.
 
-Phases 1 through 3 are complete, and Phase 4.1 through 4.3 have been delivered.
+| Phase | Scope |
+| --- | --- |
+| [1](https://linear.app/d4b/issue/D4B-1026) | Preserve SQL defaults, boolean values and UTC instants. Validate ordering. |
+| [2](https://linear.app/d4b/issue/D4B-1027) | Run PHPStan at maximum level with strict rules and test consumer inference. |
+| [3](https://linear.app/d4b/issue/D4B-1028) | Add typed casts, PHP attributes, backed enums and custom value objects. |
+| [4](https://linear.app/d4b/issue/D4B-1029) | Track original values, reversible edits and application defaults. |
+| [5](https://linear.app/d4b/issue/D4B-1030) | Generate optional model metadata and check for schema drift. |
+| [6](https://linear.app/d4b/issue/D4B-1031) | Separate database dialects, table metadata and conversion logic. |
+| [7](https://linear.app/d4b/issue/D4B-1032) | Add streaming, safe record helpers and controlled JSON output. |
+| [8](https://linear.app/d4b/issue/D4B-1033) | Add a small typed query API alongside SQL fragments. |
+| [9](https://linear.app/d4b/issue/D4B-1034) | Assess whether an optional PHPStan extension improves on generated annotations. |
+| [10](https://linear.app/d4b/issue/D4B-1047) | Add explicit relationships and query-count guarantees on top of phase 8. |
 
-## Remaining item: 4.4 Composite keys or relationship support
+## Architecture
 
-Why this is last:
+`Model` remains the entry point. `Internal\CastResolver` handles attribute discovery, converter reuse and enum conversion. `Internal\SqlDialect` handles quote selection, insert syntax and write limits. Both can be tested without a live database. The remaining [metadata work](https://linear.app/d4b/issue/D4B-1040) covers schema discovery, cache isolation and refresh across connections.
 
-- This is where complexity rises sharply.
-- It should only happen if the maintainer wants the library to move beyond lightweight active-record usage.
+## Proposed relationship queries
 
-Recommendation:
+The following API is a design for phase 10. It is **not available yet**.
 
-- Do not start here by default.
-- Re-evaluate only after clear real-world demand.
-- Preserve the package's lightweight, PDO-first position if any further expansion happens.
+```php
+$posts = Post::query()
+    ->whereHas('comments', fn ($query) => $query->where('approved', true))
+    ->withCount('comments')
+    ->with(['author', 'comments.author'])
+    ->limit(50)
+    ->get();
+```
 
-## Out of scope unless demand changes
+Filter parent records with an existence subquery. Count related records in the root SQL statement. In this example, the approval filter selects posts, while the count and eager load include all comments. Apply limits to the parent rows before fetching related records so a post with many comments cannot consume the page.
 
-- Full relationship mapping
-- Eager/lazy loading systems
-- A chainable query builder comparable to framework ORMs
-- Migration tooling
-- Schema management
+- [Declare relations](https://linear.app/d4b/issue/D4B-1048) with explicit local and foreign keys and cardinality. An unloaded relation is distinct from a loaded null or empty collection. Reading an unloaded relation should raise a helpful exception without issuing SQL.
+- [Batch eager loads](https://linear.app/d4b/issue/D4B-1049) by collecting distinct non-null keys across a page, querying each requested relation once per key batch and grouping the results in memory. Support explicit collection-level loading for records already fetched.
+- [Filter and count](https://linear.app/d4b/issue/D4B-1050) with bound parameters and set-based SQL. Avoid duplicate root rows.
+- [Test query budgets](https://linear.app/d4b/issue/D4B-1051) with schema caches warmed. Below driver bind limits, the example requires at most four statements for either one or fifty posts. These fetch posts, post authors, comments and comment authors. An empty root result needs one statement. Traversal and serialisation must issue zero additional queries. Above bind limits, allow one query per distinct key batch per relation.
+- [Many-to-many](https://linear.app/d4b/issue/D4B-1052) can follow once basic relations work. Batch through an explicit junction table and test shared targets.
 
-Those features would change the character of the package more than they would improve the current design.
+Composite primary keys, automatic cascading writes, implicit lazy loading, migration tooling and a full framework-style query builder remain outside this plan.
