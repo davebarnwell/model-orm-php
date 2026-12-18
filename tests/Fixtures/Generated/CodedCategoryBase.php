@@ -20,12 +20,10 @@ namespace Tests\Fixtures\Generated;
  * @method static static|null lastByName(string|list<string> $match)
  * @method static int countByName(string|list<string> $match)
  */
+#[\Freshsauce\Model\CastColumn('code', \Freshsauce\Model\Cast::Integer)]
+#[\Freshsauce\Model\CastColumn('name', \Freshsauce\Model\Cast::String)]
 abstract class CodedCategoryBase extends \Freshsauce\Model\Model
 {
     protected static $_tableName = 'coded_categories';
     protected static $_primary_column_name = 'code';
-    protected static array $_casts = [
-        'code' => \Freshsauce\Model\Cast::Integer,
-        'name' => \Freshsauce\Model\Cast::String,
-    ];
 }

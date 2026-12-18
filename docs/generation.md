@@ -40,9 +40,11 @@ After [configuring the connection](connections.md), `CatalogueCategory::findOneB
 
 For a library with its own tooling, pass a PDO connection to `(new Freshsauce\Model\Generator\ModelGenerator())->generate($pdo, $table, $class)`. It returns the source string and leaves file handling to the caller.
 
+Generated casts use inheritable `#[CastColumn]` attributes. A subclass can override one column with its own attribute or cast map and keep the other inferred casts. If the override changes the PHP type, document the new `@property` type on the subclass too. Dynamic finders still take the stored value.
+
 ## Inference and limits
 
 - Properties allow `null` before insert, even for required columns. Database constraints still apply on save.
 - Common integers, floating-point values, booleans and text receive explicit casts. MySQL `tinyint(1)` stays an integer. Large `BIGINT` identifiers and dates use strings.
 - Unrecognised types, including exact decimals and JSON without a known shape, stay `mixed` without an inferred cast or finder signature. Add domain-specific [casts](casts.md) in the subclass. Review inferred types against your actual data, especially with SQLite's flexible typing.
-- Generation requires a single primary key and ordinary ASCII identifiers. It rejects ambiguous finder names and unsupported identifiers. Diagnostics go to standard error and the command exits nonzero on failure.
+- Generation requires a single primary key and ordinary ASCII identifiers. It rejects column names that differ only in case, duplicate finder names and conflicts with inherited properties or methods. For example, a text column named `field` would generate `countByField()`, already a protected helper. Diagnostics go to standard error and the command exits nonzero on failure.

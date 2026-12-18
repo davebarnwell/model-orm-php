@@ -41,4 +41,20 @@ final class ModelGeneratorTest extends TestCase
         $this->expectException(ConfigurationException::class);
         (new ModelGenerator())->generate($this->db, 'products', 'ProductBase');
     }
+
+    public function testFinderCannotShadowAnInheritedMethod(): void
+    {
+        $this->db->exec('CREATE TABLE settings (id INTEGER PRIMARY KEY, field TEXT)');
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('countByField');
+        (new ModelGenerator())->generate($this->db, 'settings', 'SettingBase');
+    }
+
+    public function testColumnCannotShadowTheModelsProtectedDataStore(): void
+    {
+        $this->db->exec('CREATE TABLE events (id INTEGER PRIMARY KEY, data TEXT)');
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('data');
+        (new ModelGenerator())->generate($this->db, 'events', 'EventBase');
+    }
 }

@@ -7,6 +7,7 @@ namespace Freshsauce\Model\Generator;
 use Freshsauce\Model\Cast;
 use Freshsauce\Model\Exception\ConfigurationException;
 use Freshsauce\Model\Internal\SchemaReader;
+use Freshsauce\Model\Model;
 
 final class ModelGenerator
 {
@@ -61,16 +62,26 @@ final class ModelGenerator
         }
         $key = array_values($keys)[0]['name'];
         $properties = $methods = $casts = [];
-        $suffixes = [];
+        $fields = $suffixes = [];
+        $model = new \ReflectionClass(Model::class);
         foreach ($columns as $column) {
             $field = $column['name'];
             self::validateIdentifier($field);
+            // Runtime resolution checks case-insensitive names before trying snake_case.
+            $lookup = strtolower($field);
+            if (isset($fields[$lookup])) {
+                throw new ConfigurationException("Ambiguous column names [$fields[$lookup]] and [$field].");
+            }
+            $fields[$lookup] = $field;
+            if ($model->hasProperty($field) && !$model->getProperty($field)->isPrivate()) {
+                throw new ConfigurationException("Column [$field] conflicts with an inherited model property.");
+            }
             [$type, $cast] = self::mapping($column['type']);
             // A new model can omit even a NOT NULL column until the first insert.
             $propertyType = $type === 'mixed' ? 'mixed' : $type . '|null';
             $properties[] = " * @property $propertyType \$$field";
             if ($cast !== null) {
-                $casts[] = "        '$field' => \\Freshsauce\\Model\\Cast::{$cast->name},";
+                $casts[] = "#[\\Freshsauce\\Model\\CastColumn('$field', \\Freshsauce\\Model\\Cast::{$cast->name})]";
             }
             // The ORM resolves StudlyCase to snake_case. Preserve other spellings verbatim.
             $suffix = preg_match('/^[a-z][a-z0-9]*(_[a-z][a-z0-9]*)*$/D', $field) === 1
@@ -86,12 +97,16 @@ final class ModelGenerator
             }
             $arguments = "$type|list<$type> \$match";
             foreach (self::FINDERS as $prefix => $result) {
-                $methods[] = " * @method static $result $prefix$suffix($arguments)";
+                $finder = $prefix . $suffix;
+                if ($model->hasMethod($finder)) {
+                    throw new ConfigurationException("Finder [$finder] conflicts with an inherited model method.");
+                }
+                $methods[] = " * @method static $result $finder($arguments)";
             }
         }
 
         $doc = implode("\n", [...$properties, ...$methods]);
-        $map = $casts === [] ? '[]' : "[\n" . implode("\n", $casts) . "\n    ]";
+        $attributes = $casts === [] ? '' : implode("\n", $casts) . "\n";
         return <<<PHP
             <?php
 
@@ -102,11 +117,10 @@ final class ModelGenerator
              *
             $doc
              */
-            abstract class $name extends \\Freshsauce\\Model\\Model
+            {$attributes}abstract class $name extends \\Freshsauce\\Model\\Model
             {
                 protected static \$_tableName = '$table';
                 protected static \$_primary_column_name = '$key';
-                protected static array \$_casts = $map;
             }
 
             PHP;

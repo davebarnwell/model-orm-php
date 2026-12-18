@@ -766,6 +766,20 @@ class CategoryTest extends TestCase
         self::assertSame(1, CatalogueCategory::countByCode(42));
     }
 
+    public function testSubclassCanOverrideOneGeneratedCastAndInheritTheRest(): void
+    {
+        $model = new #[CastColumn('name', CategoryStatus::class)] class ([
+            'code' => '42',
+            'name' => 'published',
+        ]) extends Tests\Fixtures\Generated\CodedCategoryBase {
+        };
+        self::assertSame(42, $model->code);
+        self::assertTrue($model->insert(false, true));
+        $loaded = $model::getById(42);
+        self::assertNotNull($loaded);
+        self::assertSame(CategoryStatus::Published, $loaded->__get('name'));
+    }
+
     public function testCustomPrimaryKeyLifecycleWorksAcrossDrivers(): void
     {
         $category = new App\Model\CodedCategory([
@@ -816,6 +830,19 @@ class CategoryTest extends TestCase
         self::assertSame('captured after refresh', $withRefresh->description);
         self::assertTrue($withRefresh->save());
         self::assertSame('captured after refresh', App\Model\MetadataRefreshCategory::getById((int) $withRefresh->id)?->description);
+    }
+
+    public function testCaseDistinctPostgresColumnsCannotGenerateAmbiguousFinders(): void
+    {
+        if (self::$driverName !== 'pgsql') {
+            self::markTestSkipped('Requires case-sensitive PostgreSQL column names.');
+        }
+        $db = App\Model\Category::$_db;
+        self::assertNotNull($db);
+        $db->exec('CREATE TABLE orm_phase3.items (id INTEGER PRIMARY KEY, item_name TEXT, "item_Name" TEXT)');
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('item_Name');
+        (new ModelGenerator())->generate($db, 'orm_phase3.items', 'ItemBase');
     }
 
     public function testSchemaQualifiedPostgresTablesWork(): void
