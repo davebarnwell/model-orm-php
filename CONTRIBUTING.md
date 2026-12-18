@@ -27,7 +27,7 @@ Before opening a pull request:
 - Run PHPUnit for the database setup you changed or relied on.
 - Run PHPStan and the formatting check.
 - Update documentation when API behavior, setup, or migration guidance changes.
-- For each phase, compare the README with the public API, Composer requirements and CI matrix. Update the scope, limitations and examples as features ship, keeping proposed APIs in the roadmap.
+- For each PR that changes public behaviour, update the relevant guide under `docs/` and check the README against the public API, Composer requirements and CI matrix. Include a runnable example for new features. Keep proposed APIs in the roadmap.
 
 When opening a pull request:
 
