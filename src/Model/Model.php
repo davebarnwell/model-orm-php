@@ -196,11 +196,8 @@ class Model
             return false;
         }
 
-        // JSON snapshots are already encoded. Other casts retain their PHP values.
-        if (!in_array(self::castName($name), ['array', 'object'], true)) {
-            $previous = $this->prepareAttributeForDatabase($name, $previous);
-        }
-        return $this->prepareAttributeForDatabase($name, $current) !== $previous;
+        return $this->prepareAttributeForDatabase($name, $current)
+            !== $this->prepareAttributeForDatabase($name, $previous);
     }
 
     public function isDirty(?string $name = null): bool
@@ -232,24 +229,35 @@ class Model
             return $values;
         }
 
-        $value = $this->original[$name] ?? null;
-        if (is_string($value)) {
-            return match (self::castName($name)) {
-                'array' => $this->decodeJsonValue($name, $value, true),
-                'object' => $this->decodeJsonValue($name, $value, false),
-                default => $value,
-            };
-        }
-        return $value;
+        return $this->snapshotValue($name, $this->original[$name] ?? null);
     }
 
     private function snapshotValue(string $field, mixed $value): mixed
     {
-        // A shallow object copy would share nested JSON objects with the live model.
         if ((is_array($value) || is_object($value)) && in_array(self::castName($field), ['array', 'object'], true)) {
-            return $this->encodeJsonValue($field, $value);
+            return $this->copyJsonValue($field, $value);
         }
         return $value;
+    }
+
+    // An associative JSON decode would silently turn nested empty objects into arrays.
+    private function copyJsonValue(string $field, mixed $value, int $depth = 0): mixed
+    {
+        if (!is_array($value) && !is_object($value)) {
+            return $value;
+        }
+        if ($depth >= 512) {
+            throw new ModelException("Recursive or excessively deep JSON value for [$field].");
+        }
+        if (is_object($value) && !$value instanceof \stdClass) {
+            return $this->decodeJsonValue($field, $this->encodeJsonValue($field, $value), false);
+        }
+
+        $copy = [];
+        foreach (is_array($value) ? $value : get_object_vars($value) as $key => $item) {
+            $copy[$key] = $this->copyJsonValue($field, $item, $depth + 1);
+        }
+        return is_array($value) ? $copy : (object) $copy;
     }
 
     /** Accept the current values as the new baseline. */
@@ -268,6 +276,9 @@ class Model
         // Omitted columns can have database defaults that have not been read yet.
         $baseline = $insert ? [] : $this->original;
         foreach (static::getFieldnames() as $field) {
+            if (!$this->__isset($field)) {
+                continue;
+            }
             $written = $field === static::$_primary_column_name ? $insert : $this->isFieldDirty($field);
             if ($written) {
                 $baseline[$field] = $this->snapshotValue($field, $this->__get($field));
@@ -1450,7 +1461,7 @@ class Model
         if ($set['sql'] === '') {
             // An explicit no-op update succeeds only if the row still exists.
             foreach (static::getFieldnames() as $field) {
-                if ($field !== static::$_primary_column_name && isset($this->dirty->$field)) {
+                if ($field !== static::$_primary_column_name && isset($this->dirty->$field) && $this->__isset($field)) {
                     if (!$this->rowExists()) {
                         return false;
                     }

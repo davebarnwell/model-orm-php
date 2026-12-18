@@ -453,6 +453,25 @@ class CategoryTest extends TestCase
         self::assertFalse($loaded->isDirty());
     }
 
+    public function testRestoringJsonArrayPreservesNestedObjectsAndArrays(): void
+    {
+        $value = ['details' => (object) [], 'options' => ['colour' => 'red'], 'tags' => []];
+        $category = new TypedCategory(['meta_array' => $value]);
+        self::assertTrue($category->save());
+        $category->meta_array = [];
+        $original = $category->getOriginal('meta_array');
+        self::assertIsArray($original);
+        self::assertInstanceOf(stdClass::class, $original['details']);
+        self::assertSame(['colour' => 'red'], $original['options']);
+        self::assertSame([], $original['tags']);
+
+        $category->meta_array = $original;
+        self::assertFalse($category->isDirty());
+        $original['details']->changed = true;
+        self::assertTrue($category->isDirty('meta_array'));
+        self::assertEquals($value, $category->getOriginal('meta_array'));
+    }
+
     public function testExplicitDirtyOverridesAndOriginalsSurviveSerialisation(): void
     {
         $category = $this->createCategory('Original');
@@ -523,8 +542,10 @@ class CategoryTest extends TestCase
             'dirty' => ['name' => true],
         ]);
 
+        $category->markFieldDirty('updated_at'); // Absent from the partial legacy payload.
         self::assertSame(['name' => 'Changed'], $category->getDirty());
         self::assertTrue($category->update(false));
+        self::assertArrayNotHasKey('updated_at', $category->getOriginal());
         self::assertSame('Changed', $category->getOriginal('name'));
         self::assertFalse($category->isDirty());
     }
