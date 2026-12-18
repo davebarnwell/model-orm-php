@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Model\IsolatedConnectionCategoryA as ModelA;
+use App\Model\IsolatedConnectionCategoryB as ModelB;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\SkippedTestSuiteError;
 
@@ -79,34 +81,94 @@ class SqliteModelTest extends TestCase
 
     public function testPreparedStatementsStayBoundToTheirOwnConnection(): void
     {
-        App\Model\IsolatedConnectionCategoryA::connectDb('sqlite::memory:', '', '');
-        App\Model\IsolatedConnectionCategoryB::connectDb('sqlite::memory:', '', '');
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelB::connectDb('sqlite::memory:', '', '');
 
-        App\Model\IsolatedConnectionCategoryA::execute(
+        ModelA::execute(
             'CREATE TABLE items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NULL
             )'
         );
-        App\Model\IsolatedConnectionCategoryB::execute(
+        ModelB::execute(
             'CREATE TABLE items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NULL
             )'
         );
 
-        App\Model\IsolatedConnectionCategoryA::execute('INSERT INTO `items` (`name`) VALUES (?)', ['from-a']);
-        App\Model\IsolatedConnectionCategoryB::execute('INSERT INTO `items` (`name`) VALUES (?)', ['from-b']);
+        ModelA::execute('INSERT INTO `items` (`name`) VALUES (?)', ['from-a']);
+        ModelB::execute('INSERT INTO `items` (`name`) VALUES (?)', ['from-b']);
 
         /** @var App\Model\IsolatedConnectionCategoryA|null $fromA */
-        $fromA = App\Model\IsolatedConnectionCategoryA::fetchOneWhere('`id` = ?', [1]);
+        $fromA = ModelA::fetchOneWhere('`id` = ?', [1]);
         /** @var App\Model\IsolatedConnectionCategoryB|null $fromB */
-        $fromB = App\Model\IsolatedConnectionCategoryB::fetchOneWhere('`id` = ?', [1]);
+        $fromB = ModelB::fetchOneWhere('`id` = ?', [1]);
 
         self::assertNotNull($fromA);
         self::assertNotNull($fromB);
         self::assertSame('from-a', $fromA->name);
         self::assertSame('from-b', $fromB->name);
+    }
+
+    public function testMetadataFollowsConnectionAndTargetedRefresh(): void
+    {
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelA::execute('CREATE TABLE items (id INTEGER, first_name TEXT)');
+        $first = ModelA::$_db;
+        self::assertSame(['id', 'first_name'], array_keys((new ModelA())->toArray()));
+
+        $second = new PDO('sqlite::memory:');
+        $second->exec('CREATE TABLE items (id INTEGER, second_name TEXT)');
+        ModelA::$_db = $second;
+        self::assertSame(['id', 'second_name'], array_keys((new ModelA())->toArray()));
+
+        $second->exec('ALTER TABLE items ADD COLUMN extra TEXT');
+        ModelA::$_db = $first;
+        ModelA::refreshTableMetadata();
+        self::assertSame(['id', 'first_name'], array_keys((new ModelA())->toArray()));
+        ModelA::$_db = $second;
+        self::assertSame(['id', 'second_name'], array_keys((new ModelA())->toArray()));
+        ModelA::refreshTableMetadata();
+        self::assertSame(['id', 'second_name', 'extra'], array_keys((new ModelA())->toArray()));
+    }
+
+    public function testMetadataIsIsolatedAcrossModelsAndReconnects(): void
+    {
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelA::execute('CREATE TABLE items (id INTEGER)');
+        ModelB::$_db = ModelA::$_db;
+        self::assertSame(['id'], array_keys((new ModelA())->toArray()));
+        self::assertSame(['id'], array_keys((new ModelB())->toArray()));
+        ModelA::execute('ALTER TABLE items ADD COLUMN name TEXT');
+        ModelA::refreshTableMetadata();
+        self::assertSame(['id', 'name'], array_keys((new ModelA())->toArray()));
+        self::assertSame(['id'], array_keys((new ModelB())->toArray()));
+
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelA::execute('CREATE TABLE items (id INTEGER, code TEXT)');
+        self::assertSame(['id', 'code'], array_keys((new ModelA())->toArray()));
+        self::assertSame(['id'], array_keys((new ModelB())->toArray()));
+    }
+
+    public function testMetadataFollowsTableChangesOnOneConnection(): void
+    {
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelA::execute('CREATE TABLE items (id INTEGER)');
+        ModelA::execute('CREATE TABLE archived_items (id INTEGER, archived_at TEXT)');
+        $model = new class () extends ModelA {
+            /** @return list<string> */
+            public static function fieldsFor(string $table): array
+            {
+                static::$_tableName = $table;
+                return static::getFieldnames();
+            }
+
+            protected static $_tableName = 'items';
+        };
+
+        self::assertSame(['id', 'archived_at'], $model::fieldsFor('archived_items'));
+        self::assertSame(['id'], $model::fieldsFor('items'));
     }
 
     public function testSaveUpdatesWhenCustomIntegerPrimaryKeyIsZero(): void

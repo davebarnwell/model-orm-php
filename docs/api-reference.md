@@ -150,9 +150,9 @@ Returns the active PDO driver name.
 
 ### `refreshTableMetadata(): void`
 
-Clears the cached table-column list for the current model class.
+Clears the column list for the current PDO connection, model class and table name. Other cached lists remain available.
 
-Use this after runtime schema changes.
+Use this after runtime schema changes. For PostgreSQL tables outside `public`, [qualify the table name](guide.md#runtime-schema-changes). A refresh still looks up unqualified names in `public` regardless of `search_path`.
 
 ### `execute(string $query, array $params = []): PDOStatement`
 
