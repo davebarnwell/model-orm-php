@@ -900,14 +900,18 @@ class CategoryTest extends TestCase
     public function testFailedFillRestoresReferencedValues(): void
     {
         $name = 'Before';
+        $flag = false;
+        $flags = (object) ['name' => &$flag];
         $record = new EditableCategory();
-        $record->__unserialize(['data' => ['name' => &$name, 'status' => null]]);
+        $record->__unserialize(['data' => ['name' => &$name, 'status' => null], 'dirty' => $flags]);
         try {
             $record->fill(['name' => 'Rejected', 'status' => 'invalid']);
             self::fail('Accepted an invalid enum');
         } catch (ModelException) {
             self::assertSame('Before', $name);
             self::assertSame('Before', $record->name);
+            self::assertSame(['name' => false], get_object_vars($flags));
+            self::assertFalse($record->isDirty());
         }
     }
 

@@ -12,7 +12,7 @@ use Freshsauce\Model\Exception\RecordNotFoundException;
 /** @phpstan-require-extends Model */
 trait RecordHelpers
 {
-    /** @param array<string, mixed> $data */
+    /** @param array<array-key, mixed> $data */
     public static function create(array $data = []): static
     {
         self::checkFillable($data);
@@ -23,7 +23,7 @@ trait RecordHelpers
         return $record;
     }
 
-    /** @param array<string, mixed> $data */
+    /** @param array<array-key, mixed> $data */
     public function fill(array $data): static
     {
         if ($data === []) {
@@ -32,33 +32,61 @@ trait RecordHelpers
         self::checkFillable($data);
         // Save only the affected values. Cloning a restored record can retain
         // PHP references, which would change the backup during assignment.
-        $before = [];
-        foreach ($data as $field => $_) {
-            if ($this->__isset($field)) {
-                $before[$field] = $this->__get($field);
-            }
-        }
-        $dirty = $this->dirty === null ? null : clone $this->dirty;
+        $before = self::captureFields($this->data, $data);
+        $dirty = self::captureFields($this->dirty, $data);
         try {
             foreach ($data as $field => $value) {
-                $this->assignAttribute($field, $value);
+                $this->assignAttribute((string) $field, $value);
             }
         } catch (\Throwable $error) {
-            foreach ($data as $name => $_) {
-                if (array_key_exists($name, $before)) {
-                    $this->data ??= new \stdClass();
-                    $this->data->$name = $before[$name];
-                } elseif ($this->data !== null) {
-                    unset($this->data->$name);
-                }
-            }
-            $this->dirty = $dirty;
+            $this->data = self::restoreFields($this->data, $data, $before);
+            $this->dirty = self::restoreFields($this->dirty, $data, $dirty);
             throw $error;
         }
         return $this;
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * @param array<array-key, mixed> $input
+     * @return array<array-key, mixed>|null
+     */
+    private static function captureFields(?\stdClass $state, array $input): ?array
+    {
+        if ($state === null) {
+            return null;
+        }
+        $values = [];
+        foreach ($input as $key => $_) {
+            $field = (string) $key;
+            if (property_exists($state, $field)) {
+                $values[$key] = $state->$field;
+            }
+        }
+        return $values;
+    }
+
+    /**
+     * @param array<array-key, mixed> $input
+     * @param array<array-key, mixed>|null $values
+     */
+    private static function restoreFields(?\stdClass $state, array $input, ?array $values): ?\stdClass
+    {
+        if ($values === null) {
+            return null;
+        }
+        $state ??= new \stdClass();
+        foreach ($input as $key => $_) {
+            $field = (string) $key;
+            if (array_key_exists($key, $values)) {
+                $state->$field = $values[$key];
+            } else {
+                unset($state->$field);
+            }
+        }
+        return $state;
+    }
+
+    /** @param array<array-key, mixed> $data */
     private static function checkFillable(array $data): void
     {
         if ($data === []) {
@@ -71,7 +99,8 @@ trait RecordHelpers
             $allowed[static::class] = isset($attributes[0]) ? $attributes[0]->newInstance()->columns : [];
         }
         $fields = static::getFieldnames();
-        foreach ($data as $field => $_) {
+        foreach ($data as $key => $_) {
+            $field = (string) $key;
             if ($field === static::$_primary_column_name
                 || !in_array($field, $allowed[static::class], true)
                 || !in_array($field, $fields, true)

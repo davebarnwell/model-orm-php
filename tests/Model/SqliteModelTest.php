@@ -79,6 +79,19 @@ class SqliteModelTest extends TestCase
         self::assertSame('SQLite Fiction', $reloaded->name);
     }
 
+    public function testGuardedHelpersAcceptNumericColumnNames(): void
+    {
+        ModelA::connectDb('sqlite::memory:', '', '');
+        ModelA::execute('CREATE TABLE items (id INTEGER PRIMARY KEY, "123" TEXT)');
+        $model = new #[Freshsauce\Model\Fillable('123')] class () extends ModelA {
+            use Freshsauce\Model\RecordHelpers;
+        };
+        $row = $model::create(['123' => 'First']);
+        self::assertSame('First', $row->refresh()->__get('123'));
+        $row->fill(['123' => 'Second'])->saveOrFail();
+        self::assertSame('Second', $row->refresh()->__get('123'));
+    }
+
     public function testPreparedStatementsStayBoundToTheirOwnConnection(): void
     {
         ModelA::connectDb('sqlite::memory:', '', '');
