@@ -4,19 +4,29 @@
 declare(strict_types=1);
 
 use Freshsauce\Model\Generator\ModelGenerator;
+use Freshsauce\Model\Internal\GeneratedModelDiff;
 
 require $_composer_autoload_path ?? dirname(__DIR__) . '/vendor/autoload.php';
 
-$usage = "Usage: model-generate TABLE 'Namespace\\ModelBase'\nSet MODEL_ORM_DSN and optionally MODEL_ORM_USER and MODEL_ORM_PASS.\n";
+$usage = "Usage: model-generate [--check FILE] TABLE 'Namespace\\ModelBase'\n"
+    . "Set MODEL_ORM_DSN and optionally MODEL_ORM_USER and MODEL_ORM_PASS.\n"
+    . "With --check, exit 0 for a match, 1 for drift or 2 for an error.\n";
 if (($argv[1] ?? null) === '--help') {
     fwrite(STDOUT, $usage);
     exit(0);
 }
 $dsn = getenv('MODEL_ORM_DSN');
-if (!isset($argv) || count($argv) !== 3 || $dsn === false || $dsn === '') {
+$args = array_slice($argv ?? [], 1);
+$check = ($args[0] ?? null) === '--check';
+$file = $check ? ($args[1] ?? '') : null;
+if ($check) {
+    $args = array_slice($args, 2);
+}
+if (count($args) !== 2 || $file === '' || $dsn === false || $dsn === '') {
     fwrite(STDERR, $usage);
     exit(2);
 }
+[$table, $class] = $args;
 
 try {
     $options = str_starts_with($dsn, 'sqlite:')
@@ -25,11 +35,17 @@ try {
     $user = getenv('MODEL_ORM_USER');
     $pass = getenv('MODEL_ORM_PASS');
     $db = new PDO($dsn, $user === false ? null : $user, $pass === false ? null : $pass, $options);
-    echo (new ModelGenerator())->generate($db, $argv[1], $argv[2]);
+    $source = (new ModelGenerator())->generate($db, $table, $class);
+    if ($file !== null) {
+        $diff = GeneratedModelDiff::compare($file, $source);
+        echo $diff;
+        exit($diff === '' ? 0 : 1);
+    }
+    echo $source;
 } catch (PDOException) {
     fwrite(STDERR, "Cannot inspect the database. Check the connection, driver and read permissions.\n");
-    exit(1);
+    exit($check ? 2 : 1);
 } catch (Throwable $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
-    exit(1);
+    exit($check ? 2 : 1);
 }

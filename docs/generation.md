@@ -18,6 +18,34 @@ vendor/bin/model-generate coded_categories 'App\Model\Generated\CodedCategoryBas
 
 The temporary file keeps a failed generation from truncating the previous class. Reserve the destination for generated code. Review changes before committing. For PostgreSQL, specify `schema.table` outside `public`. For MySQL or MariaDB, select the database in the DSN.
 
+## Check for drift in CI
+
+Use `--check FILE` before the table and class names to compare a committed base class with the PHP that the current schema generates. The command reads the file as text without executing or rewriting it. The comparison is byte-for-byte, including line endings and the final newline.
+
+```sh
+vendor/bin/model-generate --check src/Model/Generated/CodedCategoryBase.php \
+    coded_categories 'App\Model\Generated\CodedCategoryBase'
+```
+
+| Exit | Meaning | Output |
+| --- | --- | --- |
+| `0` | The file matches. | None |
+| `1` | The file differs or is missing. | A unified diff on standard output, with no timestamps or unchanged context lines |
+| `2` | The check could not run. | A diagnostic on standard error, for example for a missing table or unreadable file |
+
+Run the check after installing dependencies and applying migrations to a disposable database. For example, a GitHub Actions job that has prepared a SQLite database can include this step.
+
+```yaml
+- name: Check catalogue model
+  env:
+    MODEL_ORM_DSN: sqlite:${{ runner.temp }}/catalogue.db
+  run: |
+    vendor/bin/model-generate --check src/Model/Generated/CodedCategoryBase.php \
+      coded_categories 'App\Model\Generated\CodedCategoryBase'
+```
+
+If the diff is expected, regenerate the base class with the [generation command](#generate-a-model), review the changes and commit the updated file. The check detects changes to generated PHP. Schema changes that leave the generated declarations unchanged, such as a different SQL default, pass. See the [repository workflow](../.github/workflows/ci.yml) for a complete fixture example.
+
 ## Extend it in your package
 
 Write `src/Model/CatalogueCategory.php` once. Regeneration only replaces the base class in the example above.
