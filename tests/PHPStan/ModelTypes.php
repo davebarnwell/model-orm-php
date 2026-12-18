@@ -19,6 +19,10 @@ function modelTypes(TypedCategory $category): void
     assertType('stdClass', (new PublicCategory())->jsonSerialize());
     $query = CatalogueCategory::query()->where('name', 'Books')->whereIn('code', [1, 2])->orderBy('code');
     assertType('Freshsauce\Model\Query<Tests\Fixtures\CatalogueCategory>', $query);
+    assertType('list<Tests\Fixtures\CatalogueCategory>', $query->limit(10)->offset(20)->get());
+    assertType('Tests\Fixtures\CatalogueCategory|null', $query->first());
+    assertType('int', $query->count());
+    assertType('bool', $query->exists());
     foreach ($query->stream() as $result) {
         assertType('Tests\Fixtures\CatalogueCategory', $result);
     }

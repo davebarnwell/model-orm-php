@@ -14,7 +14,7 @@ The runtime needs PHP 8.4+, PDO and a driver for MySQL/MariaDB, PostgreSQL or SQ
 - Extend `Freshsauce\Model\Model` directly or [generate a base class](docs/generation.md) from a table. Keep your [package methods](docs/extending.md) in a subclass so regeneration preserves them.
 - Map columns to PHP values with `#[CastColumn]`, cast maps, backed enums and custom converters.
 - Set [model defaults](docs/models.md#application-defaults), inspect pending edits and original values, validate writes and configure automatic timestamps.
-- Build [typed queries](docs/typed-queries.md) with cast-aware filters and ordering, use finders and counters, or write parameterised SQL for joins and reports.
+- Build [typed queries](docs/typed-queries.md) with cast-aware filters, ordering and pagination. Stream models, fetch a page or use parameterised SQL for joins and reports.
 - Give PHPStan property and finder types with [handwritten PHPDoc](docs/casts.md#attributes-and-phpstan) or generated declarations. Run [`model-generate --check`](docs/generation.md#check-for-drift-in-ci) in CI to catch stale generated models.
 
 Each model maps to one table with a single primary key. Your package or host application manages schema migrations. Batched relationship loading is [planned](ROADMAP.md).
@@ -74,7 +74,7 @@ $loaded->getDirty();          // ['name' => 'Science Fiction']
 | Type properties or upgrade | [Casts, attributes, PHPStan and migration notes](docs/casts.md) |
 | Read or change rows | [Persistence and change tracking](docs/records.md) · [Guarded input, refresh and exceptions](docs/record-helpers.md) · [Transactions](docs/records.md#transactions) |
 | Return a model from an API | [Choose public JSON fields and format values](docs/json.md) |
-| Filter, order or stream results | [Typed queries](docs/typed-queries.md) · [Finders, streaming, counters and SQL](docs/queries.md) |
+| Filter, order or stream results | [Typed queries](docs/typed-queries.md) · [Pagination](docs/typed-queries.md#results-and-pagination) · [Finders, streaming, counters and SQL](docs/queries.md) |
 | Look up a method | [API reference](docs/api-reference.md) · [Guide index](docs/guide.md) · [Examples](EXAMPLE.md) |
 | Develop and test the ORM | [Repository and test setup](docs/development.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) |
 

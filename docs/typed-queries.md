@@ -33,3 +33,28 @@ PHPStan infers `Query<SearchableCategory>` and a `SearchableCategory` for each r
 Pass the same PHP value you would assign to the model, including backed enums, dates and custom value objects. The builder converts it once when adding the condition and binds the stored value when reading rows. For example, a [cast](casts.md) for `status` accepts `where('status', Status::Published)`. Use a list for multiple alternatives with `whereIn()`. A single array passed to `where()` needs an appropriate cast such as `Cast::JsonArray`.
 
 Keep the model on the same connection and table while building and running a query. Column validation checks the schema. Your application decides which fields and operations each caller may use.
+
+## Results and pagination
+
+Use the unpaged query for totals and derive a page when reading rows. Include a unique tie-breaker such as the primary key to make ordering predictable.
+
+```php
+$catalogue = SearchableCategory::query()->orderBy('name')->orderBy('id');
+$page = $catalogue->limit(20)->offset(0);
+$rows = $page->get();       // list<SearchableCategory>
+$total = $catalogue->count(); // All matching rows
+```
+
+Each result method issues its own query. If you already have `$rows`, use `count($rows)` or `$rows !== []` to avoid another round trip.
+
+| Method | Result on the selected page | Empty page |
+| --- | --- | --- |
+| `get()` | List of models | `[]` |
+| `first()` | First model, requesting at most one row | `null` |
+| `stream()` | Generator yielding models one at a time | No rows |
+| `count()` | Number of rows after offset and limit | `0` |
+| `exists()` | Whether the page contains a row | `false` |
+
+`limit()` takes a positive integer. `offset()` takes a non-negative number of rows to skip and works without a limit. Invalid values raise `ConfigurationException`. Calling either method again replaces that setting on the new query.
+
+Counts and existence checks run without loading models or sorting the rows. Each operation takes one statement once metadata is cached. An empty `whereIn()` skips the read entirely. Separate queries can observe different data during concurrent writes. For large sequential exports, consider [streaming](queries.md#streaming-records) or moving forward by a unique key with `where('id', $lastId, '>')->orderBy('id')->limit(100)`.

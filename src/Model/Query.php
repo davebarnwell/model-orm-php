@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Freshsauce\Model;
 
 use Freshsauce\Model\Exception\ConfigurationException;
+use Freshsauce\Model\Internal\SqlDialect;
 
 /** @template TModel of Model */
 final class Query
@@ -16,6 +17,8 @@ final class Query
     /** @var list<array{string, string}> */
     private array $orders = [];
     private bool $empty = false;
+    private ?int $limit = null;
+    private int $offset = 0;
 
     /**
      * @internal Use the model's query() factory.
@@ -23,12 +26,14 @@ final class Query
      * @param \Closure(string): string $resolve
      * @param \Closure(string): string $quote
      * @param \Closure(string, mixed): mixed $convert
+     * @param \Closure(string, list<int|float|string|bool>, bool): int $aggregate
      */
     public function __construct(
         private readonly string $model,
         private readonly \Closure $resolve,
         private readonly \Closure $quote,
-        private readonly \Closure $convert
+        private readonly \Closure $convert,
+        private readonly \Closure $aggregate
     ) {
     }
 
@@ -109,6 +114,65 @@ final class Query
         return $next;
     }
 
+    /** @return self<TModel> */
+    public function limit(int $limit): self
+    {
+        if ($limit < 1) {
+            throw new ConfigurationException('Limit must be greater than zero.');
+        }
+        $next = clone $this;
+        $next->limit = $limit;
+        return $next;
+    }
+
+    /** @return self<TModel> */
+    public function offset(int $offset): self
+    {
+        if ($offset < 0) {
+            throw new ConfigurationException('Offset cannot be negative.');
+        }
+        $next = clone $this;
+        $next->offset = $offset;
+        return $next;
+    }
+
+    /** @return list<TModel> */
+    public function get(): array
+    {
+        return iterator_to_array($this->stream(), false);
+    }
+
+    /** @return TModel|null */
+    public function first(): ?Model
+    {
+        foreach ($this->limit(1)->stream() as $row) {
+            return $row;
+        }
+        return null;
+    }
+
+    public function count(): int
+    {
+        if ($this->empty) {
+            return 0;
+        }
+        if ($this->limit === null) {
+            return max(0, $this->model::countAllWhere($this->conditions(), $this->params) - $this->offset);
+        }
+        return ($this->aggregate)($this->fragment(false), $this->params, true);
+    }
+
+    public function exists(): bool
+    {
+        if ($this->empty) {
+            return false;
+        }
+        if ($this->offset === 0) {
+            return $this->model::existsWhere($this->conditions(), $this->params);
+        }
+        return ($this->aggregate)($this->limit(1)->fragment(false), $this->params, false) !== 0;
+    }
+
     /** @return \Generator<int, TModel, mixed, void> */
     public function stream(): \Generator
     {
@@ -129,7 +193,7 @@ final class Query
         return $value;
     }
 
-    private function fragment(): string
+    private function conditions(): string
     {
         $parts = [];
         foreach ($this->filters as [$field, $comparison, $includeNull]) {
@@ -137,14 +201,23 @@ final class Query
             $sql = "$column $comparison";
             $parts[] = $includeNull ? "($sql OR $column IS NULL)" : $sql;
         }
-        $fragment = implode(' AND ', $parts);
-        if ($this->orders !== []) {
+        return implode(' AND ', $parts);
+    }
+
+    private function fragment(bool $ordered = true): string
+    {
+        $fragment = $this->conditions();
+        $suffix = '';
+        if ($ordered && $this->orders !== []) {
             $order = [];
             foreach ($this->orders as [$field, $direction]) {
                 $order[] = ($this->quote)($field) . ' ' . $direction;
             }
-            $fragment = ($fragment === '' ? '1=1' : $fragment) . ' ORDER BY ' . implode(', ', $order);
+            $suffix = ' ORDER BY ' . implode(', ', $order);
         }
-        return $fragment;
+        if ($this->limit !== null || $this->offset !== 0) {
+            $suffix .= (new SqlDialect($this->model::driverName()))->pagination($this->limit, $this->offset);
+        }
+        return ($fragment === '' && $suffix !== '' ? '1=1' : $fragment) . $suffix;
     }
 }

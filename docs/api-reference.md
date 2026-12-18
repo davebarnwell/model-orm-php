@@ -312,6 +312,8 @@ Returns whether the table contains at least one row.
 
 Use [`HasQuery`](typed-queries.md) on your model. Each `where($field, $value, $operator = '=')`, `whereIn($field, $values)`, `whereNull($field)`, `whereNotNull($field)` and `orderBy($field, $direction = 'ASC')` returns a new query. `stream()` yields the concrete model type.
 
+Use `limit(int $limit)` and `offset(int $offset)` for [pagination](typed-queries.md#results-and-pagination). For `Query<TModel>`, `get()` returns `list<TModel>`, `first()` returns `TModel|null`, `count()` returns the number of rows on the selected page and `exists()` returns a boolean.
+
 ### `fetchWhere(string $SQLfragment = '', array $params = [], bool $limitOne = false): array|static|null`
 
 Base helper for conditional reads.
