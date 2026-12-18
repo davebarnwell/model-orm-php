@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\PHPStan;
 
 use Tests\Fixtures\CatalogueCategory;
+use Tests\Fixtures\EditableCategory;
 use App\Model\Category;
 use App\Model\DefaultedCategory;
 use App\Model\TypedCategory;
@@ -14,6 +15,9 @@ use function PHPStan\Testing\assertType;
 // Analysed by PHPStan only. No database connection is needed.
 function modelTypes(TypedCategory $category): void
 {
+    assertType('Tests\Fixtures\EditableCategory', EditableCategory::create(['name' => 'Books']));
+    assertType('Tests\Fixtures\CatalogueCategory', CatalogueCategory::getByIdOrFail(42));
+    assertType('Tests\Fixtures\EditableCategory', (new EditableCategory())->fill(['name' => 'Books'])->saveOrFail()->refresh());
     assertType('int|null', (new CatalogueCategory())->code);
     assertType('Tests\Fixtures\CatalogueCategory|null', CatalogueCategory::findOneByCode(42));
     assertType('list<Tests\Fixtures\CatalogueCategory>', CatalogueCategory::findByName(['Books']));

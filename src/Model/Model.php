@@ -120,7 +120,7 @@ class Model
     /**
      * Model constructor.
      *
-     * @param array<string, mixed> $data
+     * @param array<array-key, mixed> $data
      */
     public function __construct(array $data = [])
     {
@@ -574,7 +574,7 @@ class Model
      * set the corresponding member value if associated with a table column
      * ignore keys which don't match a table column name
      *
-     * @param array<string, mixed> $data
+     * @param array<array-key, mixed> $data
      *
      * @return void
      * @throws \PDOException

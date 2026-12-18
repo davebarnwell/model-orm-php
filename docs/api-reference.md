@@ -56,6 +56,18 @@ Inherited shared PDO connection. Redeclare this in a subclass only when that sub
 
 ## Construction and state
 
+### Opt-in record helpers
+
+Add the [`Freshsauce\Model\RecordHelpers` trait](record-helpers.md) to a model to expose these methods. All return the concrete model type.
+
+| Method | Result |
+| --- | --- |
+| `static create(array $data = []): static` | Inserts and returns a new model. |
+| `fill(array $data): static` | Assigns allowed fields and returns the same instance. |
+| `static getByIdOrFail(int\|string $id): static` | Returns the matching model or throws `RecordNotFoundException`. |
+| `refresh(): static` | Reloads the same instance using its current key and discards pending changes on success. |
+| `saveOrFail(): static` | Returns the saved instance or throws on failure. |
+
 ### `__construct(array $data = [])`
 
 Initialises known columns from supplied values and fills missing keys from [application defaults](models.md#application-defaults) when the primary key is missing or null.

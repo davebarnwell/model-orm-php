@@ -13,6 +13,7 @@ Read the nearby model and schema or migration first. Open only the guides releva
 - **Extend a package** using [subclasses and validation hooks](../../../docs/extending.md). Keep domain rules in the consuming package. Let the host configure [connections](../../../docs/connections.md). Treat `Freshsauce\Model\Internal` as private implementation.
 - **Type a property** using the [cast guide](../../../docs/casts.md). Pair runtime conversion with PHPDoc for PHPStan. Account for null before insert. Test a write and reload to check both conversion directions.
 - **Generate a base class** following the [generation guide](../../../docs/generation.md). Preserve handwritten methods in the subclass. Use `model-generate --check` to diagnose drift against an authorised schema before replacing generated code.
+- **Accept input** through [opt-in record helpers](../../../docs/record-helpers.md). Only `create()` and `fill()` enforce `#[Fillable]` on the concrete class. Validate values separately.
 - **Read or write a record** following the [record lifecycle](../../../docs/records.md). A non-null key makes `save()` update. Omit a column to allow its default. Explicit null writes SQL NULL. Use `getById()` for a nullable model and `find()` for a list.
 - **Filter or iterate** using the [query guide](../../../docs/queries.md). Bind stored values, keep SQL fragments under application control and avoid per-row queries. Check driver buffering and cursor lifetime for large reads.
 
