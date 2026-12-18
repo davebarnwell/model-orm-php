@@ -67,7 +67,7 @@ $loaded->getDirty();          // ['name' => 'Science Fiction']
 | --- | --- |
 | Build a PHP package on this ORM | [Extension points, domain methods and validation](docs/extending.md) |
 | Connect to a database | [Drivers, connection sharing and schema caches](docs/connections.md) · [PostgreSQL quick start](docs/quick-start.md) |
-| Define a model | [Tables, primary keys and field mapping](docs/models.md) |
+| Define a model | [Tables, primary keys and field mapping](docs/models.md) · [Generate a typed base class](docs/generation.md) |
 | Type properties or upgrade | [Casts, attributes, PHPStan and migration notes](docs/casts.md) |
 | Read or change rows | [Persistence, change tracking, transactions and timestamps](docs/records.md) |
 | Filter and order results | [Finders, counters and SQL](docs/queries.md) |

@@ -1,6 +1,7 @@
 {
   "name": "freshsauce/model",
   "type": "library",
+  "bin": ["bin/model-generate"],
   "description": "PHP Model class",
   "keywords": [
     "freshsauce",
@@ -31,6 +32,11 @@
       "App\\": "test-src/"
     }
   },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\Fixtures\\": "tests/Fixtures/"
+    }
+  },
   "require-dev": {
     "phpunit/phpunit": "^10.5",
     "phpstan/phpstan": "^2.3",
@@ -38,6 +44,7 @@
     "phpstan/phpstan-strict-rules": "^2.1"
   },
   "suggest": {
+    "ext-tokenizer": "Validates generated PHP class names in the optional model generator",
     "ext-pdo_mysql": "Required for MySQL/MariaDB support",
     "ext-pdo_pgsql": "Required for PostgreSQL support"
   },

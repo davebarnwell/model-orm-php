@@ -4,6 +4,7 @@ includes:
 parameters:
   level: max
   paths:
+    - bin/model-generate
     - src
     - test-src
     - tests
