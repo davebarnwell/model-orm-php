@@ -786,7 +786,13 @@ class CategoryTest extends TestCase
         self::assertSame(1, iterator_count($base->whereNull('name')->stream()));
         self::assertSame(2, iterator_count($base->whereNotNull('name')->stream()));
         self::assertSame([], iterator_to_array($base->whereIn('name', [])->stream()));
-        self::assertSame(4, iterator_count(CatalogueCategory::query()->orderBy('name')->orderBy('code')->stream()));
+    }
+
+    public function testQueryOrdersTiesWithoutReplacingThePrimaryOrdering(): void
+    {
+        CatalogueCategory::execute("INSERT INTO coded_categories (code, name) VALUES (1, 'B'), (2, 'A'), (3, 'A'), (4, 'B')");
+        $rows = CatalogueCategory::query()->orderBy('name', 'ASC')->orderBy('code', 'DESC')->stream();
+        self::assertSame([3, 2, 4, 1], array_column(iterator_to_array($rows), 'code'));
     }
 
     public function testQueryRejectsUnsafeConditionsBeforeReadingRows(): void
