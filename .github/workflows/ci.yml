@@ -22,6 +22,24 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Check Agent Skill metadata and local guide links
+        run: |
+          ruby -ryaml <<'RUBY'
+          path = '.agents/skills/freshsauce-model/SKILL.md'
+          directory = File.dirname(path)
+          prefix, header, body = File.read(path).split(/^---[ \t]*\r?$/, 3)
+          abort "Missing skill frontmatter in #{path}" unless prefix.empty? && body
+          metadata = YAML.safe_load(header)
+          abort 'Skill name must match its directory' unless metadata.is_a?(Hash) && metadata['name'] == File.basename(directory)
+          description = metadata['description']
+          abort 'Invalid skill description' unless description.is_a?(String) && (1..1024).cover?(description.strip.length)
+          body.scan(/\]\(([^)]+)\)/).flatten.each do |target|
+            next if target.start_with?('https://', 'http://', '#')
+            file = File.expand_path(target.split('#').first, directory)
+            abort "Missing skill reference #{target}" unless File.file?(file)
+          end
+          RUBY
+
       - name: Check generated model against the fixture schema
         env:
           MODEL_ORM_DSN: sqlite:${{ runner.temp }}/model-check.sqlite

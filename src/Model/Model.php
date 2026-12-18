@@ -298,11 +298,18 @@ class Model
     /** Accept the current values as the new baseline. */
     public function clearDirtyFields(): void
     {
-        $this->original = [];
-        foreach ($this->attributes() as $key => $value) {
-            $name = (string) $key;
-            $this->original[$name] = $this->snapshotValue($name, $value);
+        // Share the attribute array until a field changes. Explicit PHP references
+        // bypass copy-on-write, so detach them before snapshotting mutable JSON.
+        $original = $this->attributes();
+        foreach ($original as $key => $value) {
+            if (\ReflectionReference::fromArrayElement($original, $key) !== null) {
+                $original = array_map(static fn (mixed $item): mixed => $item, $original);
+            }
+            if (is_array($value) || is_object($value)) {
+                $original[$key] = $this->snapshotValue((string) $key, $value);
+            }
         }
+        $this->original = $original;
         $this->dirty = new \stdClass();
     }
 
@@ -986,7 +993,7 @@ class Model
     public static function count(): int
     {
         $st = static::execute('SELECT COUNT(*) FROM ' . static::_quote_identifier(static::$_tableName));
-        return (int)$st->fetchColumn(0);
+        return self::fetchInteger($st);
     }
 
     /**
@@ -1000,7 +1007,7 @@ class Model
             'SELECT 1 FROM ' . static::_quote_identifier(static::$_tableName) . ' LIMIT 1'
         );
 
-        return $st->fetchColumn(0) !== false;
+        return self::fetchInteger($st) !== 0;
     }
 
     /**
@@ -1015,7 +1022,7 @@ class Model
     {
         $SQLfragment = self::addWherePrefix($SQLfragment);
         $st          = static::execute('SELECT COUNT(*) FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment, $params);
-        return (int)$st->fetchColumn(0);
+        return self::fetchInteger($st);
     }
 
     /**
@@ -1032,7 +1039,18 @@ class Model
         $sql         = 'SELECT 1 FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment . ' LIMIT 1';
         $st          = static::execute($sql, $params);
 
-        return $st->fetchColumn(0) !== false;
+        return self::fetchInteger($st) !== 0;
+    }
+
+    /** Read COUNT(*) or SELECT 1, with zero for an empty result. */
+    private static function fetchInteger(\PDOStatement $statement): int
+    {
+        try {
+            return (int) $statement->fetchColumn();
+        } finally {
+            // Reading one value does not drain an unbuffered result.
+            $statement->closeCursor();
+        }
     }
 
     /**
@@ -1104,19 +1122,27 @@ class Model
      */
     protected static function fetchWhereWithSuffix(string $SQLfragment = '', array $params = [], bool $limitOne = false, string $suffix = ''): array|static|null
     {
-        $SQLfragment = self::addWherePrefix($SQLfragment);
-        $st          = static::execute(
-            'SELECT * FROM ' . static::_quote_identifier(static::$_tableName) . $SQLfragment . $suffix . ($limitOne ? ' LIMIT 1' : ''),
+        $st = static::execute(
+            self::selectWhereSql($SQLfragment) . $suffix . ($limitOne ? ' LIMIT 1' : ''),
             $params
         );
-        if ($limitOne) {
-            return self::fetchModel($st);
+        try {
+            if ($limitOne) {
+                return self::fetchModel($st);
+            }
+            $results = [];
+            while (($model = self::fetchModel($st)) !== null) {
+                $results[] = $model;
+            }
+            return $results;
+        } finally {
+            $st->closeCursor();
         }
-        $results = [];
-        while (($model = self::fetchModel($st)) !== null) {
-            $results[] = $model;
-        }
-        return $results;
+    }
+
+    private static function selectWhereSql(string $fragment): string
+    {
+        return 'SELECT * FROM ' . static::_quote_identifier(static::$_tableName) . self::addWherePrefix($fragment);
     }
 
     private static function fetchModel(\PDOStatement $statement): ?static
@@ -1153,6 +1179,28 @@ class Model
     public static function fetchAllWhere(string $SQLfragment = '', array $params = []): array
     {
         return static::fetchWhere($SQLfragment, $params, false);
+    }
+
+    /**
+     * Yield one hydrated model at a time. PDO may still buffer the result.
+     *
+     * @param array<array-key, mixed> $params
+     * @return \Generator<int, static, mixed, void>
+     */
+    public static function streamWhere(string $SQLfragment = '', array $params = []): \Generator
+    {
+        // Unbuffered MySQL cannot look up columns while the result is open.
+        static::getFieldnames();
+        // A nested read of the same SQL would reset a cached statement.
+        $statement = static::requireDb()->prepare(self::selectWhereSql($SQLfragment));
+        self::executeStatement($statement, $params);
+        try {
+            while (($model = self::fetchModel($statement)) !== null) {
+                yield $model;
+            }
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /**
@@ -1533,14 +1581,20 @@ class Model
     public static function execute(string $query, array $params = []): \PDOStatement
     {
         $st = static::_prepare($query);
+        self::executeStatement($st, $params);
+        return $st;
+    }
+
+    /** @param array<array-key, mixed> $params */
+    private static function executeStatement(\PDOStatement $statement, array $params): void
+    {
         // PDO treats false as an empty string in execute(array).
         foreach ($params as $key => $value) {
             if (is_bool($value)) {
                 $params[$key] = (int) $value;
             }
         }
-        $st->execute($params);
-        return $st;
+        $statement->execute($params);
     }
 
     /**
@@ -1757,7 +1811,9 @@ class Model
      */
     protected static function newInstanceFromDatabaseRow(array $row): static
     {
-        $reflection = new \ReflectionClass(static::class);
+        /** @var array<class-string<self>, \ReflectionClass<covariant self>> $reflections */
+        static $reflections = [];
+        $reflection = $reflections[static::class] ??= new \ReflectionClass(static::class);
         /** @var static $instance */
         $instance = $reflection->newInstanceWithoutConstructor();
         $instance->hydrateFromDatabase($row);

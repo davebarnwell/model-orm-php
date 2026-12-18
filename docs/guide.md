@@ -34,6 +34,7 @@ Choose a topic below or see the [API reference](api-reference.md) for exact sign
 
 - <a name="query-helpers"></a>[Query helpers](queries.md#query-helpers)
 - <a name="fetchallwhere-and-fetchonewhere"></a>[`fetchAllWhere()` and `fetchOneWhere()`](queries.md#fetchallwhere-and-fetchonewhere)
+- [Streaming records](queries.md#streaming-records)
 - <a name="existence-and-counting-helpers"></a>[Existence and counting helpers](queries.md#existence-and-counting-helpers)
 - <a name="ordered-reads"></a>[Ordered reads](queries.md#ordered-reads)
 - <a name="pluck"></a>[`pluck()`](queries.md#pluck)

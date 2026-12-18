@@ -304,6 +304,10 @@ PHPStan infers `list<static>` when `$limitOne` is false and `static|null` when t
 
 Returns all matching rows as model instances.
 
+### `streamWhere(string $SQLfragment = '', array $params = []): Generator`
+
+Yields matching models with zero-based integer keys. PHPStan infers `Generator<int, static, mixed, void>`. Each invocation prepares a dedicated statement on first iteration. See [streaming records](queries.md#streaming-records) for cursor lifetime, driver buffering and nested queries.
+
 ### `fetchOneWhere(string $SQLfragment = '', array $params = []): ?static`
 
 Returns the first matching row as a model instance, or `null`.
