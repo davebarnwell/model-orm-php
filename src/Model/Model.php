@@ -253,7 +253,9 @@ class Model
             throw new ModelException("Recursive or excessively deep JSON value for [$field].");
         }
         if (is_object($value) && (!$value instanceof \stdClass || $value instanceof \JsonSerializable)) {
-            return $this->decodeJsonValue($field, $this->encodeJsonValue($field, $value), false);
+            // Decode -0.0 as a float here. A JSON integer -0 would lose its sign.
+            $json = $this->encodeJsonWithFlags($field, $value, JSON_PRESERVE_ZERO_FRACTION);
+            return $this->decodeJsonValue($field, $json, false);
         }
 
         $copy = [];
@@ -2089,8 +2091,13 @@ class Model
      */
     protected function encodeJsonValue(string $field, mixed $value): string
     {
+        return $this->encodeJsonWithFlags($field, $value, 0);
+    }
+
+    private function encodeJsonWithFlags(string $field, mixed $value, int $flags): string
+    {
         try {
-            return json_encode($value, JSON_THROW_ON_ERROR);
+            return json_encode($value, JSON_THROW_ON_ERROR | $flags);
         } catch (\JsonException $exception) {
             throw new ModelException(
                 'Unable to encode JSON for [' . $field . '] on model ' . static::class . ': ' . $exception->getMessage(),

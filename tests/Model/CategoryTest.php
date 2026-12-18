@@ -486,7 +486,7 @@ class CategoryTest extends TestCase
 
     public function testRestoringJsonSerialisersPreservesNonObjectPayloads(): void
     {
-        foreach ([['red', 'blue'], [], 'red', 0, false, null] as $payload) {
+        foreach ([['red', 'blue'], [], 'red', 0, -0.0, [-0.0], false, null] as $payload) {
             $metadata = new class ($payload) implements JsonSerializable {
                 public function __construct(private mixed $payload)
                 {
@@ -499,6 +499,8 @@ class CategoryTest extends TestCase
             };
             $category = new TypedCategory(['meta_object' => $metadata]);
             self::assertTrue($category->save());
+            self::assertFalse($category->isDirty());
+            $category->clearDirtyFields();
             self::assertFalse($category->isDirty());
             $original = $category->getOriginal('meta_object');
             self::assertIsObject($original);
