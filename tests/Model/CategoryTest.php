@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Model\CategoryCode;
 use App\Model\CategoryRank;
 use App\Model\CategoryStatus;
+use App\Model\DefaultedCategory;
 use App\Model\TypedCategory;
 use Freshsauce\Model\Cast;
 use Freshsauce\Model\CastColumn;
@@ -950,6 +951,110 @@ class CategoryTest extends TestCase
         self::assertTrue($explicit->isFieldDirty('quantity'));
         self::assertTrue($explicit->save());
         self::assertSame([null], TypedCategory::pluck('quantity', 'id = ?', [$explicit->id]));
+    }
+
+    public function testApplicationDefaultsAreCastAndOverrideSqlDefaultsOnInsert(): void
+    {
+        $category = new DefaultedCategory(['name' => 'Books']);
+        self::assertSame(CategoryRank::Standard, $category->quantity);
+        self::assertSame(4.5, $category->rating);
+        self::assertTrue($category->isDirty('quantity'));
+        self::assertSame([], $category->getOriginal());
+        self::assertTrue($category->save());
+        self::assertFalse($category->isDirty());
+        self::assertSame(CategoryRank::Standard, $category->getOriginal('quantity'));
+
+        $stored = TypedCategory::first();
+        self::assertNotNull($stored);
+        self::assertSame(CategoryRank::Standard, $stored->quantity);
+        self::assertSame(CategoryStatus::Draft, $stored->status);
+        self::assertTrue($stored->is_active);
+        self::assertSame(4.5, $stored->rating);
+    }
+
+    public function testPackageCanOverrideAnInheritedDefaultWithSqlNull(): void
+    {
+        $category = new class () extends DefaultedCategory {
+            protected static function defaultsForNewModel(): array
+            {
+                return ['quantity' => null] + parent::defaultsForNewModel();
+            }
+        };
+        self::assertTrue($category->save());
+        $stored = TypedCategory::first();
+        self::assertNotNull($stored);
+        self::assertNull($stored->quantity);
+        self::assertSame(CategoryStatus::Draft, $stored->status);
+    }
+
+    public function testDefaultCannotTurnAnInsertIntoAnUpdate(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        new class () extends TypedCategory {
+            protected static function defaultsForNewModel(): array
+            {
+                return ['id' => 1];
+            }
+        };
+    }
+
+    public function testExplicitInputWinsAndReloadDoesNotReapplyDefaults(): void
+    {
+        $category = new DefaultedCategory([
+            'quantity' => null,
+            'status' => CategoryStatus::Published,
+            'is_active' => false,
+            'rating' => 0,
+        ]);
+        self::assertTrue($category->save());
+        $loaded = DefaultedCategory::first();
+        self::assertNotNull($loaded);
+        self::assertNull($loaded->quantity);
+        self::assertSame(CategoryStatus::Published, $loaded->status);
+        self::assertFalse($loaded->is_active);
+        self::assertSame(0.0, $loaded->rating);
+        self::assertFalse($loaded->isDirty());
+
+        $loaded->hydrate(['name' => 'Edited']);
+        self::assertSame(['name' => 'Edited'], $loaded->getDirty());
+    }
+
+    public function testPartialUpdateDoesNotReplaceExistingValuesWithModelDefaults(): void
+    {
+        $existing = new TypedCategory(['name' => 'Initial', 'is_active' => false]);
+        self::assertTrue($existing->save());
+        self::assertNotNull($existing->id);
+        $edit = new DefaultedCategory(['id' => $existing->id, 'name' => 'Edited']);
+        self::assertTrue($edit->save());
+
+        $loaded = DefaultedCategory::getById($existing->id);
+        self::assertNotNull($loaded);
+        self::assertSame('Edited', $loaded->name);
+        self::assertSame(CategoryRank::Featured, $loaded->quantity);
+        self::assertNull($loaded->status);
+        self::assertFalse($loaded->is_active);
+        self::assertFalse($loaded->isDirty());
+    }
+
+    public function testAssigningAnExistingKeyLaterPreservesOnlyExplicitEdits(): void
+    {
+        $existing = new TypedCategory(['status' => CategoryStatus::Published, 'is_active' => false]);
+        self::assertTrue($existing->save());
+        self::assertNotNull($existing->id);
+
+        $edit = new DefaultedCategory(['name' => 'Renamed']);
+        $edit->rating = 4.5; // Explicitly choose the same value as the default.
+        $edit->id = $existing->id;
+        self::assertFalse($edit->isDirty('status'));
+        self::assertTrue($edit->save());
+
+        $stored = TypedCategory::getById($existing->id);
+        self::assertNotNull($stored);
+        self::assertSame('Renamed', $stored->name);
+        self::assertSame(4.5, $stored->rating);
+        self::assertSame(CategoryStatus::Published, $stored->status);
+        self::assertFalse($stored->is_active);
+        self::assertSame(CategoryRank::Featured, $stored->quantity);
     }
 
     public function testUtcAndBooleanStorage(): void

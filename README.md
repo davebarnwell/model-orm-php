@@ -12,7 +12,7 @@ The runtime stays lightweight. You need PHP 8.4+, PDO and a supported database d
 ## What you can build on
 
 - Map columns to PHP values with cast maps, PHP attributes, backed enums and custom converters.
-- Inspect original values and pending edits, validate writes and configure automatic timestamps.
+- Set [model defaults](docs/models.md#application-defaults), inspect pending edits and original values, validate writes and configure automatic timestamps.
 - Query with finders, ordering and counters, or use parameterised SQL for joins and reports.
 - Use the same model API with MySQL/MariaDB, PostgreSQL and SQLite.
 

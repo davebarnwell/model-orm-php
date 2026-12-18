@@ -58,7 +58,11 @@ Inherited shared PDO connection. Redeclare this in a subclass only when that sub
 
 ### `__construct(array $data = [])`
 
-Initialises the model and hydrates known columns from the provided array.
+Initialises known columns from supplied values and fills missing keys from [application defaults](models.md#application-defaults) when the primary key is missing or null.
+
+### `protected static defaultsForNewModel(): array`
+
+Returns a map of column names to initial PHP values. The base implementation returns `[]`. Supplied constructor keys take precedence, including explicit nulls. A primary key in the defaults raises `ConfigurationException`. Assigning a non-null primary key later drops implicit defaults and preserves explicit edits. Loading a row bypasses the constructor and this hook.
 
 ### `hasData(): bool`
 
@@ -70,7 +74,7 @@ Returns `true` when data is present, otherwise throws `MissingDataException`.
 
 ### `hydrate(array $data): void`
 
-Maps known table columns from the input array onto the model. Unknown keys are ignored. Supplied fields are compared with known originals. On new models every supplied field counts as dirty, including explicit nulls. Omitted columns retain SQL defaults on insert unless automatically timestamped.
+Maps known table columns from the input array onto the model. Unknown keys are ignored. Supplied fields are compared with known originals. On new models every supplied field counts as dirty, including explicit nulls. Omitted fields retain their current values and dirty state. Calling this method again does not reapply defaults.
 
 ### `clear(): void`
 

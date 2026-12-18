@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\PHPStan;
 
 use App\Model\Category;
+use App\Model\DefaultedCategory;
 use App\Model\TypedCategory;
 
 use function PHPStan\Testing\assertType;
@@ -13,6 +14,8 @@ use function PHPStan\Testing\assertType;
 function modelTypes(TypedCategory $category): void
 {
     assertType('App\Model\CategoryStatus|null', $category->status);
+    assertType('App\Model\CategoryRank|null', (new DefaultedCategory())->quantity);
+    assertType('App\Model\DefaultedCategory|null', DefaultedCategory::first());
     assertType('App\Model\CategoryCode|null', $category->code);
     assertType('DateTimeImmutable|null', $category->published_at);
     assertType('numeric-string|null', $category->price);

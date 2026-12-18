@@ -47,6 +47,7 @@ use Freshsauce\Model\Internal\TableMetadata;
 class Model
 {
     private const int JSON_MAX_DEPTH = 512;
+    private const string INSERT_DEFAULT = 'insert-default';
 
     // Class configuration
 
@@ -73,7 +74,7 @@ class Model
     protected $data;
 
     /**
-     * @var \stdClass|null True forces a write. False records an assignment to compare with the original.
+     * @var \stdClass|null True forces a write, false compares with the original, INSERT_DEFAULT marks an implicit value.
      */
     protected $dirty;
 
@@ -124,7 +125,27 @@ class Model
     public function __construct(array $data = [])
     {
         $this->clearDirtyFields();
-        $this->hydrate($data);
+        // A non-null key targets an existing record, even when the key is zero.
+        $defaults = isset($data[static::$_primary_column_name]) ? [] : static::defaultsForNewModel();
+        if (array_key_exists(static::$_primary_column_name, $defaults)) {
+            throw new ConfigurationException('A model default cannot set the primary key on ' . static::class);
+        }
+        $this->hydrate($data + $defaults);
+        foreach (array_diff_key($defaults, $data) as $field => $_) {
+            if (isset($this->dirty->$field)) {
+                $this->dirty->$field = self::INSERT_DEFAULT;
+            }
+        }
+    }
+
+    /**
+     * Initial values for omitted fields on new records. Explicit nulls win.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function defaultsForNewModel(): array
+    {
+        return [];
     }
 
     /**
@@ -186,7 +207,8 @@ class Model
 
     public function isFieldDirty(string $name): bool
     {
-        if (($this->dirty->$name ?? false) === true) {
+        $flag = $this->dirty->$name ?? false;
+        if ($flag === true || $flag === self::INSERT_DEFAULT) {
             return true;
         }
         if (!array_key_exists($name, $this->original)) {
@@ -1782,8 +1804,25 @@ class Model
             ? $this->castAttributeFromDatabase($name, $value)
             : $this->castAttributeForAssignment($name, $value);
         if ($markDirty) {
+            if ($name === static::$_primary_column_name && $this->data->$name !== null) {
+                $this->discardInsertDefaults();
+            }
             $this->dirty ??= new \stdClass();
-            $this->dirty->$name ??= !array_key_exists($name, $this->original);
+            $this->dirty->$name = ($this->dirty->$name ?? false) === true || !array_key_exists($name, $this->original);
+        }
+    }
+
+    /** A key supplied after construction must not turn implicit insert values into updates. */
+    private function discardInsertDefaults(): void
+    {
+        if ($this->dirty === null || $this->data === null) {
+            return;
+        }
+        foreach (get_object_vars($this->dirty) as $field => $flag) {
+            if ($flag === self::INSERT_DEFAULT) {
+                $this->data->$field = null;
+                unset($this->dirty->$field);
+            }
         }
     }
 
