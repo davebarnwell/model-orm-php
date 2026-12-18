@@ -39,7 +39,7 @@ Notes:
 - `insert(false, true)` allows you to include an explicit primary key value
 - `insert()` can still succeed when there are no dirty fields by inserting a default-values row
 
-Example with an explicit primary key:
+The following example uses the [custom primary key model](models.md#defining-a-model) and requires a `coded_categories` table with a `code` primary key and a `name` column.
 
 ```php
 $category = new CodedCategory([

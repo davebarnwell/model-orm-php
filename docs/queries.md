@@ -82,7 +82,7 @@ Category::lastByName(['Fiction', 'Fantasy']);
 Category::countByName('Fiction');
 ```
 
-Field names are resolved against real table columns, so this also works with snake_case columns:
+The finder resolves `UpdatedAt` to the `updated_at` column in both the SQLite and [PostgreSQL](quick-start.md) quick starts. Your own table needs that column for this example.
 
 ```php
 Category::findOneByUpdatedAt('2026-03-08 12:00:00');

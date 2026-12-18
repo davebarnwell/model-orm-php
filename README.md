@@ -33,7 +33,12 @@ use Freshsauce\Model\Cast;
 use Freshsauce\Model\Model;
 
 Model::connectDb('sqlite::memory:', '', '');
-Model::execute('CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT)');
+Model::execute('CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT,
+    created_at TEXT,
+    updated_at TEXT
+)');
 
 /**
  * @property int|null $id
