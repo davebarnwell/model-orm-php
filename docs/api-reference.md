@@ -150,7 +150,7 @@ Returns the active PDO driver name.
 
 ### `refreshTableMetadata(): void`
 
-Clears the cached table-column list for the current model class.
+Clears the column list for the current PDO connection, model class and table name. Other cached lists remain available.
 
 Use this after runtime schema changes.
 

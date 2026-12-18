@@ -459,13 +459,13 @@ What happens when strict mode is off:
 
 ## Runtime schema changes
 
-Field names are cached per model class after the first lookup. If the table schema changes while the process is still running, refresh the metadata cache manually:
+Field names are cached separately for each PDO connection, model class and table name. Switching connections or tables selects the corresponding cache. A new connection starts with an empty cache. If the table schema changes while the process is still running, refresh the metadata cache manually:
 
 ```php
 Category::refreshTableMetadata();
 ```
 
-Use this after operations such as adding a new column at runtime.
+This invalidates only the current model and table on the active connection. After changing a shared table, call this on each affected model. Also refresh after changing the default database or schema on the same PDO connection if the table name stays the same.
 
 ## Multiple connections
 

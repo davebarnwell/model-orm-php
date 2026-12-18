@@ -12,6 +12,7 @@ use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\UnknownFieldException;
 use Freshsauce\Model\Internal\CastResolver;
 use Freshsauce\Model\Internal\SqlDialect;
+use Freshsauce\Model\Internal\TableMetadata;
 
 /**
  * Model ORM
@@ -62,12 +63,6 @@ class Model
      * @var string|null
      */
     protected static $_identifier_quote_character; // character used to quote table & columns names
-
-    /**
-     * @var array<class-string, list<string>>
-     */
-    private static $_tableColumns = array(); // columns in database table populated dynamically
-    // objects public members are created for each table columns dynamically
 
     /**
      * @var \stdClass|null all data is stored here
@@ -270,7 +265,6 @@ class Model
         static::$_db = new \PDO($dsn, $username, $password, $driverOptions);
         static::$_db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION); // Set Errorhandling to Exception
         static::$_identifier_quote_character = null;
-        self::$_tableColumns = array();
         static::_setup_identifier_quote_character();
     }
 
@@ -387,43 +381,38 @@ class Model
      */
     protected static function getFieldnames(): array
     {
-        $class = get_called_class();
-        if (!isset(self::$_tableColumns[$class])) {
-            $driver = static::getDriverName();
-            if ($driver === 'pgsql') {
-                list($schema, $table) = static::splitTableName(static::$_tableName);
-                $st = static::execute(
-                    'SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position',
-                    array($schema, $table)
-                );
-                $columns = $st->fetchAll(\PDO::FETCH_COLUMN);
-            } elseif ($driver === 'sqlite' || $driver === 'sqlite2') {
-                $st = static::execute('PRAGMA table_info(' . static::_quote_identifier(static::$_tableName) . ')');
-                $columns = $st->fetchAll(\PDO::FETCH_COLUMN, 1);
-            } else {
-                $st                          = static::execute('DESCRIBE ' . static::_quote_identifier(static::$_tableName));
-                $columns = $st->fetchAll(\PDO::FETCH_COLUMN);
-            }
-            $fields = [];
-            foreach ($columns as $column) {
-                if (!is_string($column)) {
-                    throw new ConfigurationException('Expected a column name from PDO.');
-                }
-                $fields[] = $column;
-            }
-            self::$_tableColumns[$class] = $fields;
-        }
-        return self::$_tableColumns[$class];
+        return TableMetadata::forConnection(static::requireDb())->columns(
+            static::class,
+            static::$_tableName,
+            self::discoverColumns(...)
+        );
     }
 
-    /**
-     * Refresh cached table metadata for the current model class.
-     *
-     * @return void
-     */
+    /** @return array<array-key, mixed> */
+    private static function discoverColumns(): array
+    {
+        $driver = static::getDriverName();
+        if ($driver === 'pgsql') {
+            [$schema, $table] = static::splitTableName(static::$_tableName);
+            return static::execute(
+                'SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position',
+                [$schema, $table]
+            )->fetchAll(\PDO::FETCH_COLUMN);
+        }
+
+        $table = static::_quote_identifier(static::$_tableName);
+        if ($driver === 'sqlite' || $driver === 'sqlite2') {
+            return static::execute('PRAGMA table_info(' . $table . ')')->fetchAll(\PDO::FETCH_COLUMN, 1);
+        }
+        return static::execute('DESCRIBE ' . $table)->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    /** Invalidate only the active connection, model and table. */
     public static function refreshTableMetadata(): void
     {
-        unset(self::$_tableColumns[static::class]);
+        if (static::$_db !== null) {
+            TableMetadata::forConnection(static::$_db)->forget(static::class, static::$_tableName);
+        }
     }
 
     /**

@@ -17,7 +17,7 @@ Keep the library usable with PHP and PDO alone. Optional tooling belongs in deve
 
 ## Architecture
 
-`Model` remains the entry point. `Internal\CastResolver` handles attribute discovery, converter reuse and enum conversion. `Internal\SqlDialect` handles quote selection, insert syntax and write limits. Both can be tested without a live database. The remaining [metadata work](https://linear.app/d4b/issue/D4B-1040) covers schema discovery, cache isolation and refresh across connections.
+`Model` remains the entry point. `Internal\CastResolver` handles attribute discovery, converter reuse and enum conversion. `Internal\SqlDialect` handles quote selection, insert syntax and write limits. Both can be tested without a live database. `Internal\TableMetadata` isolates cached column names by PDO connection, model and table. See the [refresh guide](docs/guide.md#runtime-schema-changes) for runtime schema changes.
 
 ## Proposed relationship queries
 
