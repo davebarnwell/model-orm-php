@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Tests\Fixtures\CatalogueCategory;
 use Tests\Fixtures\EditableCategory;
+use Tests\Fixtures\PublicCategory;
 use Freshsauce\Model\Exception\MassAssignmentException;
 use Freshsauce\Model\Exception\RecordNotFoundException;
 use App\Model\CategoryCode;
@@ -803,6 +804,78 @@ class CategoryTest extends TestCase
         } finally {
             $db->setAttribute(Pdo\Mysql::ATTR_USE_BUFFERED_QUERY, $buffered);
         }
+    }
+
+    public function testPublicJsonKeepsDatesEnumsAndNestedObjectsInTheirApiShape(): void
+    {
+        $category = new PublicCategory([
+            'status' => CategoryStatus::Published,
+            'quantity' => CategoryRank::Standard,
+            'published_at' => '2026-01-01T01:30:00+02:00',
+            'effective_date' => '2026-01-01T01:30:00+02:00',
+            'meta_object' => (object) ['empty' => new stdClass()],
+            'meta_array' => [0, false],
+            'code' => new CategoryCode('PRIVATE'),
+        ]);
+        $expected = '{"name":null,"quantity":0,"status":"published","published_at":"2025-12-31T23:30:00Z",'
+            . '"effective_date":"2026-01-01","meta_object":{"empty":{}},"meta_array":[0,false]}';
+        self::assertJsonStringEqualsJsonString($expected, json_encode($category, JSON_THROW_ON_ERROR));
+        self::assertTrue($category->save());
+        self::assertNotNull($category->id);
+        $loaded = PublicCategory::getById($category->id);
+        self::assertNotNull($loaded);
+        self::assertJsonStringEqualsJsonString($expected, json_encode($loaded, JSON_THROW_ON_ERROR));
+        self::assertSame('PRIVATE', $loaded->code?->value);
+        self::assertFalse($loaded->isDirty());
+    }
+
+    public function testJsonExclusionsDoNotAffectPersistenceOrPhpSerialisation(): void
+    {
+        $category = new PublicCategory(['name' => 'Books', 'price' => '12.50']);
+        self::assertTrue($category->save());
+        $category->price = '17.00';
+        self::assertStringNotContainsString('price', json_encode($category, JSON_THROW_ON_ERROR));
+        $restored = unserialize(serialize($category));
+        self::assertInstanceOf(PublicCategory::class, $restored);
+        self::assertSame('17.00', $restored->toArray()['price']);
+        self::assertSame('12.50', $restored->getOriginal('price'));
+        self::assertTrue($restored->isDirty('price'));
+        self::assertTrue($restored->save());
+        self::assertSame(['17.00'], PublicCategory::pluck('price'));
+    }
+
+    public function testUnlistedSubclassExportsAnEmptyObject(): void
+    {
+        $category = new class (['name' => 'Private']) extends PublicCategory {
+        };
+        self::assertSame('{}', json_encode($category, JSON_THROW_ON_ERROR));
+    }
+
+    public function testJsonOutputIsIndependentOfInputPermissionsAndTheConnection(): void
+    {
+        $category = new #[Freshsauce\Model\Fillable('price')] #[Freshsauce\Model\JsonFields('name')]
+        class (['name' => 'Books']) extends PublicCategory {
+            use Freshsauce\Model\RecordHelpers;
+        };
+        $category->fill(['price' => '19.00']);
+        $connection = PublicCategory::$_db;
+        try {
+            PublicCategory::$_db = null;
+            self::assertSame('{"name":"Books"}', json_encode($category, JSON_THROW_ON_ERROR));
+        } finally {
+            PublicCategory::$_db = $connection;
+        }
+        $this->expectException(MassAssignmentException::class);
+        $category->fill(['name' => 'Changed']);
+    }
+
+    public function testCustomValueObjectsRequireAnExplicitJsonRepresentation(): void
+    {
+        $category = new #[Freshsauce\Model\JsonFields('code')] class (['code' => new CategoryCode('PRIVATE')]) extends PublicCategory {
+        };
+        $this->expectException(ModelException::class);
+        $this->expectExceptionMessage('[code]');
+        json_encode($category, JSON_THROW_ON_ERROR);
     }
 
     public function testRecordHelpersApplyDefaultsCastsAndRefreshTheSameInstance(): void

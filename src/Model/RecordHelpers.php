@@ -8,6 +8,7 @@ use Freshsauce\Model\Exception\MassAssignmentException;
 use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\RecordNotFoundException;
+use Freshsauce\Model\Internal\FieldLists;
 
 /** @phpstan-require-extends Model */
 trait RecordHelpers
@@ -92,17 +93,12 @@ trait RecordHelpers
         if ($data === []) {
             return;
         }
-        /** @var array<class-string<Model>, list<string>> $allowed */
-        static $allowed = [];
-        if (!isset($allowed[static::class])) {
-            $attributes = (new \ReflectionClass(static::class))->getAttributes(Fillable::class);
-            $allowed[static::class] = isset($attributes[0]) ? $attributes[0]->newInstance()->columns : [];
-        }
+        $allowed = FieldLists::forModel(static::class, Fillable::class);
         $fields = static::getFieldnames();
         foreach ($data as $key => $_) {
             $field = (string) $key;
             if ($field === static::$_primary_column_name
-                || !in_array($field, $allowed[static::class], true)
+                || !in_array($field, $allowed, true)
                 || !in_array($field, $fields, true)
             ) {
                 throw new MassAssignmentException("Cannot assign [$field] on " . static::class);
