@@ -16,6 +16,8 @@ function modelTypes(TypedCategory $category): void
     assertType('App\Model\CategoryCode|null', $category->code);
     assertType('DateTimeImmutable|null', $category->published_at);
     assertType('numeric-string|null', $category->price);
+    assertType('array<mixed>', $category->getOriginal());
+    assertType('array<mixed>', $category->getDirty());
     assertType('list<App\Model\Category>', Category::find(1));
     assertType('list<App\Model\Category>', Category::findByName('books'));
     assertType('list<App\Model\Category>', Category::fetchAllWhere());

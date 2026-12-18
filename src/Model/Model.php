@@ -11,6 +11,7 @@ use Freshsauce\Model\Exception\MissingDataException;
 use Freshsauce\Model\Exception\ModelException;
 use Freshsauce\Model\Exception\UnknownFieldException;
 use Freshsauce\Model\Internal\CastResolver;
+use Freshsauce\Model\Internal\JsonSnapshot;
 use Freshsauce\Model\Internal\SqlDialect;
 use Freshsauce\Model\Internal\TableMetadata;
 
@@ -45,6 +46,8 @@ use Freshsauce\Model\Internal\TableMetadata;
  */
 class Model
 {
+    private const int JSON_MAX_DEPTH = 512;
+
     // Class configuration
 
     /**
@@ -70,9 +73,12 @@ class Model
     protected $data;
 
     /**
-     * @var \stdClass|null whether a field value has changed (become dirty) is stored here
+     * @var \stdClass|null True forces a write. False records an assignment to compare with the original.
      */
     protected $dirty;
+
+    /** @var array<array-key, mixed> Known values at the last sync, with JSON stored by value. */
+    private array $original = [];
 
     /**
      * @var string primary key column name, set as appropriate in your sub-class
@@ -172,23 +178,126 @@ class Model
         $this->dirty->$name = true; // field became dirty
     }
 
-    /**
-     * Return true if filed is dirty else false
-     *
-     * @param string $name
-     *
-     * @return bool
-     */
-    public function isFieldDirty(string $name): bool
+    /** @return array<array-key, mixed> */
+    private function attributes(): array
     {
-        return ($this->dirty->$name ?? false) === true;
+        return $this->data === null ? [] : get_object_vars($this->data);
     }
 
-    /**
-     * resets what fields have been considered dirty ie. been changed without being saved to the db
-     */
+    public function isFieldDirty(string $name): bool
+    {
+        if (($this->dirty->$name ?? false) === true) {
+            return true;
+        }
+        if (!array_key_exists($name, $this->original)) {
+            return false;
+        }
+
+        $current = $this->__get($name);
+        $previous = $this->original[$name];
+        // Arrays can compare equal in PHP yet encode differently, e.g. [0.0] and [-0.0].
+        if (!is_array($current) && !is_float($current) && $current === $previous) {
+            return false;
+        }
+
+        $current = $this->prepareAttributeForDatabase($name, $current);
+        $previous = $this->prepareAttributeForDatabase($name, $previous);
+        // NaN is unequal to itself, even immediately after accepting the baseline.
+        if (is_float($current) && is_nan($current)) {
+            return !is_float($previous) || !is_nan($previous);
+        }
+        return $current !== $previous;
+    }
+
+    public function isDirty(?string $name = null): bool
+    {
+        return $name === null ? $this->getDirty() !== [] : $this->isFieldDirty($name);
+    }
+
+    /** @return array<array-key, mixed> */
+    public function getDirty(): array
+    {
+        $changes = [];
+        foreach ($this->attributes() as $key => $value) {
+            $field = (string) $key;
+            if ($this->isFieldDirty($field)) {
+                $changes[$field] = $value;
+            }
+        }
+        return $changes;
+    }
+
+    /** @return ($name is null ? array<array-key, mixed> : mixed) */
+    public function getOriginal(?string $name = null): mixed
+    {
+        if ($name === null) {
+            $values = [];
+            foreach ($this->original as $field => $value) {
+                $values[$field] = $this->snapshotValue((string) $field, $value);
+            }
+            return $values;
+        }
+
+        return $this->snapshotValue($name, $this->original[$name] ?? null);
+    }
+
+    private function snapshotValue(string $field, mixed $value): mixed
+    {
+        if ((is_array($value) || is_object($value)) && in_array(self::castName($field), ['array', 'object'], true)) {
+            $copy = $this->copyJsonValue($field, $value);
+            // A list would otherwise be converted to an object with numeric keys on assignment.
+            return is_object($value) && !is_object($copy) ? new JsonSnapshot($copy) : $copy;
+        }
+        return $value;
+    }
+
+    // An associative JSON decode would silently turn nested empty objects into arrays.
+    private function copyJsonValue(string $field, mixed $value, int $depth = 0): mixed
+    {
+        if (!is_array($value) && !is_object($value)) {
+            return $value;
+        }
+        if ($depth >= self::JSON_MAX_DEPTH) {
+            throw new ModelException("Recursive or excessively deep JSON value for [$field].");
+        }
+        if (is_object($value) && (!$value instanceof \stdClass || $value instanceof \JsonSerializable)) {
+            // Decode -0.0 as a float here. A JSON integer -0 would lose its sign.
+            $json = $this->encodeJsonWithFlags($field, $value, JSON_PRESERVE_ZERO_FRACTION);
+            return $this->decodeJsonValue($field, $json, false);
+        }
+
+        $copy = [];
+        foreach (is_array($value) ? $value : get_object_vars($value) as $key => $item) {
+            $copy[$key] = $this->copyJsonValue($field, $item, $depth + 1);
+        }
+        return is_array($value) ? $copy : (object) $copy;
+    }
+
+    /** Accept the current values as the new baseline. */
     public function clearDirtyFields(): void
     {
+        $this->original = [];
+        foreach ($this->attributes() as $key => $value) {
+            $name = (string) $key;
+            $this->original[$name] = $this->snapshotValue($name, $value);
+        }
+        $this->dirty = new \stdClass();
+    }
+
+    private function syncWrittenFields(bool $insert): void
+    {
+        // Omitted columns can have database defaults that have not been read yet.
+        $baseline = $insert ? [] : $this->original;
+        foreach (static::getFieldnames() as $field) {
+            if (!$this->__isset($field)) {
+                continue;
+            }
+            $written = $field === static::$_primary_column_name ? $insert : $this->isFieldDirty($field);
+            if ($written) {
+                $baseline[$field] = $this->snapshotValue($field, $this->__get($field));
+            }
+        }
+        $this->original = $baseline;
         $this->dirty = new \stdClass();
     }
 
@@ -466,7 +575,8 @@ class Model
         foreach (static::getFieldnames() as $fieldname) {
             $this->__set($fieldname, null);
         }
-        $this->clearDirtyFields();
+        $this->dirty = new \stdClass();
+        $this->original = [];
     }
 
     /**
@@ -478,18 +588,19 @@ class Model
     }
 
     /**
-     * @return array{data: \stdClass, dirty: \stdClass}
+     * @return array{data: \stdClass, dirty: \stdClass, original: array<array-key, mixed>}
      */
     public function __serialize(): array
     {
         return array(
             'data' => $this->normaliseSerializedState(isset($this->data) ? $this->data : null),
             'dirty' => $this->normaliseSerializedState(isset($this->dirty) ? $this->dirty : null),
+            'original' => $this->original,
         );
     }
 
     /**
-     * @param array{data?: mixed, dirty?: mixed} $data
+     * @param array{data?: mixed, dirty?: mixed, original?: array<array-key, mixed>} $data
      *
      * @return void
      */
@@ -497,6 +608,7 @@ class Model
     {
         $this->data = $this->normaliseSerializedState($data['data'] ?? null);
         $this->dirty = $this->normaliseSerializedState($data['dirty'] ?? null);
+        $this->original = $data['original'] ?? [];
     }
 
     /**
@@ -1343,7 +1455,7 @@ class Model
         if (!$allowSetPrimaryKey) {
             $this->assignAttribute($pk, $key, false, true);
         }
-        $this->clearDirtyFields();
+        $this->syncWrittenFields(true);
         return true;
     }
 
@@ -1360,6 +1472,16 @@ class Model
         $this->runUpdateValidation();
         $set             = $this->setString();
         if ($set['sql'] === '') {
+            // An explicit no-op update succeeds only if the row still exists.
+            foreach (static::getFieldnames() as $field) {
+                if ($field !== static::$_primary_column_name && isset($this->dirty->$field) && $this->__isset($field)) {
+                    if (!$this->rowExists()) {
+                        return false;
+                    }
+                    $this->dirty = new \stdClass();
+                    return true;
+                }
+            }
             return false;
         }
         $limitClause     = static::supportsUpdateLimit() ? ' LIMIT 1' : '';
@@ -1370,7 +1492,7 @@ class Model
             $set['params']
         );
         if ($this->updateSucceeded($st)) {
-            $this->clearDirtyFields();
+            $this->syncWrittenFields(false);
             return true;
         }
         return false;
@@ -1491,6 +1613,14 @@ class Model
         return $this->prepareAttributeForDatabase($field, $this->__get($field));
     }
 
+    private function rowExists(): bool
+    {
+        return static::existsWhere(
+            static::_quote_identifier(static::$_primary_column_name) . ' = ?',
+            [$this->databaseKey()]
+        );
+    }
+
     /**
      * Determine whether an update succeeded even when the driver reports zero changed rows.
      *
@@ -1507,10 +1637,7 @@ class Model
         }
 
         if ($count === 0) {
-            return static::existsWhere(
-                static::_quote_identifier(static::$_primary_column_name) . ' = ?',
-                [$this->databaseKey()]
-            );
+            return $this->rowExists();
         }
 
         throw new ModelException(
@@ -1611,8 +1738,8 @@ class Model
         $reflection = new \ReflectionClass(static::class);
         /** @var static $instance */
         $instance = $reflection->newInstanceWithoutConstructor();
-        $instance->clearDirtyFields();
         $instance->hydrateFromDatabase($row);
+        $instance->clearDirtyFields();
 
         return $instance;
     }
@@ -1655,7 +1782,8 @@ class Model
             ? $this->castAttributeFromDatabase($name, $value)
             : $this->castAttributeForAssignment($name, $value);
         if ($markDirty) {
-            $this->markFieldDirty($name);
+            $this->dirty ??= new \stdClass();
+            $this->dirty->$name ??= !array_key_exists($name, $this->original);
         }
     }
 
@@ -1953,7 +2081,8 @@ class Model
     protected function decodeJsonValue(string $field, string $value, bool $assoc): mixed
     {
         try {
-            return json_decode($value, $assoc, 512, JSON_THROW_ON_ERROR);
+            // Decoding needs one more level than encoding for the innermost value.
+            return json_decode($value, $assoc, self::JSON_MAX_DEPTH + 1, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new ModelException(
                 'Unable to decode JSON for [' . $field . '] on model ' . static::class . ': ' . $exception->getMessage(),
@@ -1971,8 +2100,13 @@ class Model
      */
     protected function encodeJsonValue(string $field, mixed $value): string
     {
+        return $this->encodeJsonWithFlags($field, $value, 0);
+    }
+
+    private function encodeJsonWithFlags(string $field, mixed $value, int $flags): string
+    {
         try {
-            return json_encode($value, JSON_THROW_ON_ERROR);
+            return json_encode($value, JSON_THROW_ON_ERROR | $flags, self::JSON_MAX_DEPTH);
         } catch (\JsonException $exception) {
             throw new ModelException(
                 'Unable to encode JSON for [' . $field . '] on model ' . static::class . ': ' . $exception->getMessage(),

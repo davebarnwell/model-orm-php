@@ -6,80 +6,12 @@ Thanks for contributing to `model-orm-php`. The project aims to stay small, prac
 
 - Keep changes focused and easy to review.
 - Preserve backward compatibility where practical, or call out breaking behavior clearly.
-- Favor direct, readable PDO-centered code over extra abstraction.
+- Design for other libraries to build on. Keep database behaviour reusable and put domain rules in consuming packages. Exercise new extension points through documented APIs in an example model.
 - Update tests and docs when public behavior changes.
 
-## Local setup
+## Development
 
-Requirements:
-
-- PHP `8.4+`
-- `ext-pdo`
-- A PDO driver for the database you want to test against, usually `pdo_mysql` or `pdo_pgsql`
-- Composer
-
-Install dependencies:
-
-```bash
-composer install
-```
-
-Start optional local databases:
-
-```bash
-docker-compose up -d
-```
-
-Default local ports:
-
-- MySQL/MariaDB on host port `3306`
-- PostgreSQL on host port `5432`
-
-## Running checks
-
-Run the test suite:
-
-```bash
-vendor/bin/phpunit -c phpunit.xml.dist
-```
-
-PHPStan runs at `level: max` with `phpstan-strict-rules` across the library, example models and tests. Add type assertions in `tests/PHPStan/ModelTypes.php` for public inference changes.
-
-```bash
-vendor/bin/phpstan analyse -c phpstan.neon
-```
-
-Run the formatter:
-
-```bash
-vendor/bin/php-cs-fixer fix
-```
-
-Check formatting without changing files:
-
-```bash
-vendor/bin/php-cs-fixer fix --dry-run --diff
-```
-
-## Database configuration for tests
-
-Override the test connection with environment variables when needed.
-
-MySQL or MariaDB:
-
-```bash
-MODEL_ORM_TEST_DSN=mysql:host=127.0.0.1;port=3306
-MODEL_ORM_TEST_USER=root
-MODEL_ORM_TEST_PASS=
-```
-
-PostgreSQL:
-
-```bash
-MODEL_ORM_TEST_DSN=pgsql:host=127.0.0.1;port=5432;dbname=categorytest
-MODEL_ORM_TEST_USER=postgres
-MODEL_ORM_TEST_PASS=postgres
-```
+See [repository layout, setup and test commands](docs/development.md). Use short, descriptive commit messages in the imperative or present tense.
 
 ## Coding expectations
 
@@ -95,6 +27,7 @@ Before opening a pull request:
 - Run PHPUnit for the database setup you changed or relied on.
 - Run PHPStan and the formatting check.
 - Update documentation when API behavior, setup, or migration guidance changes.
+- For each phase, compare the README with the public API, Composer requirements and CI matrix. Update the scope, limitations and examples as features ship, keeping proposed APIs in the roadmap.
 
 When opening a pull request:
 

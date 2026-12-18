@@ -400,6 +400,269 @@ class CategoryTest extends TestCase
         self::assertFalse($category->isFieldDirty('name'));
     }
 
+    public function testOriginalValuesFollowSuccessfulWritesAndReverts(): void
+    {
+        $category = new TypedCategory(['name' => 'First', 'rating' => '4.5']);
+        self::assertSame([], $category->getOriginal());
+        self::assertSame(['name' => 'First', 'rating' => 4.5], $category->getDirty());
+        self::assertTrue($category->save());
+        self::assertSame($category->id, $category->getOriginal('id'));
+        self::assertFalse($category->isDirty());
+
+        $category->name = 'Second';
+        $category->hydrate(['rating' => '4.5']);
+        self::assertSame('First', $category->getOriginal('name'));
+        self::assertSame(['name' => 'Second'], $category->getDirty());
+        $category->name = 'First';
+        self::assertFalse($category->isDirty('name'));
+        self::assertSame([], $category->getDirty());
+
+        $category->name = 'Third';
+        self::assertTrue($category->save());
+        self::assertSame('Third', $category->getOriginal('name'));
+        self::assertFalse($category->isDirty());
+
+        // The database default was never read back. Explicit null must still be written.
+        $category->quantity = null;
+        self::assertTrue($category->isDirty('quantity'));
+        self::assertTrue($category->save());
+        self::assertSame([null], TypedCategory::pluck('quantity'));
+    }
+
+    public function testNumericFieldNamesSurviveOriginalAndDirtyLookups(): void
+    {
+        $category = new TypedCategory();
+        $category->__set('123', 'before');
+        $category->clearDirtyFields();
+        $category->__set('123', 'after');
+
+        self::assertSame('before', $category->getOriginal('123'));
+        self::assertSame('before', $category->getOriginal()[123]);
+        self::assertSame([123 => 'after'], $category->getDirty());
+    }
+
+    public function testNestedJsonChangesDoNotMutateOriginalValues(): void
+    {
+        $category = new TypedCategory(['meta_object' => (object) ['details' => (object) ['label' => 'old']]]);
+        self::assertTrue($category->save());
+        $loaded = TypedCategory::first();
+        self::assertNotNull($loaded);
+        $metadata = $loaded->meta_object;
+        self::assertInstanceOf(stdClass::class, $metadata);
+        self::assertInstanceOf(stdClass::class, $metadata->details);
+        $metadata->details->label = 'new';
+        self::assertTrue($loaded->isFieldDirty('meta_object'));
+        $original = $loaded->getOriginal('meta_object');
+        self::assertInstanceOf(stdClass::class, $original);
+        self::assertInstanceOf(stdClass::class, $original->details);
+        self::assertSame('old', $original->details->label);
+        $original->details->label = 'external';
+        $metadata->details->label = 'old';
+        self::assertFalse($loaded->isDirty());
+        $metadata->details->label = 'saved';
+        self::assertTrue($loaded->save());
+        self::assertEquals($metadata, TypedCategory::first()?->meta_object);
+        self::assertFalse($loaded->isDirty());
+    }
+
+    public function testOriginalJsonUsesTheSerialisedRepresentationOfStdClassSubclasses(): void
+    {
+        $metadata = new class () extends stdClass implements JsonSerializable {
+            public string $label = 'draft';
+
+            public function jsonSerialize(): object
+            {
+                return (object) ['display' => strtoupper($this->label)];
+            }
+        };
+        $category = new TypedCategory(['meta_object' => $metadata]);
+        self::assertTrue($category->save());
+        self::assertFalse($category->isDirty());
+        self::assertEquals((object) ['display' => 'DRAFT'], $category->getOriginal('meta_object'));
+        $metadata->label = 'published';
+        self::assertTrue($category->isDirty('meta_object'));
+        self::assertEquals(TypedCategory::first()?->meta_object, $category->getOriginal('meta_object'));
+    }
+
+    public function testRestoringJsonSerialisersPreservesNonObjectPayloads(): void
+    {
+        foreach ([['red', 'blue'], [], 'red', 0, -0.0, [-0.0], false, null] as $payload) {
+            $metadata = new class ($payload) implements JsonSerializable {
+                public function __construct(private mixed $payload)
+                {
+                }
+
+                public function jsonSerialize(): mixed
+                {
+                    return $this->payload;
+                }
+            };
+            $category = new TypedCategory(['meta_object' => $metadata]);
+            self::assertTrue($category->save());
+            self::assertFalse($category->isDirty());
+            $category->clearDirtyFields();
+            self::assertFalse($category->isDirty());
+            $original = $category->getOriginal('meta_object');
+            self::assertIsObject($original);
+            $category->meta_object = (object) ['changed' => true];
+            $category->meta_object = $original;
+            self::assertFalse($category->isDirty());
+            $category->markFieldDirty('meta_object');
+            self::assertTrue($category->save());
+            self::assertSame([json_encode($payload, JSON_THROW_ON_ERROR)], TypedCategory::pluck('meta_object', 'id = ?', [$category->id]));
+        }
+    }
+
+    public function testJsonAtTheEncoderLimitCanBeSavedAndReadBack(): void
+    {
+        // One object and 511 arrays are valid input to PHP's JSON encoder.
+        $tree = 'leaf';
+        for ($i = 0; $i < 511; ++$i) {
+            $tree = [$tree];
+        }
+        $metadata = new ArrayObject(['tree' => $tree]);
+        $category = new TypedCategory(['meta_object' => $metadata]);
+        self::assertTrue($category->save());
+        self::assertFalse($category->isDirty());
+        self::assertSame(
+            json_encode($metadata, JSON_THROW_ON_ERROR),
+            json_encode(TypedCategory::first()?->meta_object, JSON_THROW_ON_ERROR)
+        );
+    }
+
+    public function testJsonArrayEditsCompareTheEncodedSignOfZero(): void
+    {
+        $category = new TypedCategory(['meta_array' => [0.0]]);
+        self::assertTrue($category->save());
+        $category->meta_array = [-0.0];
+        self::assertTrue($category->isDirty('meta_array'));
+        self::assertTrue($category->save());
+        self::assertSame(['[-0]'], TypedCategory::pluck('meta_array'));
+        self::assertFalse($category->isDirty());
+        $category->meta_array = [0.0];
+        self::assertTrue($category->isDirty('meta_array'));
+        $category->meta_array = [-0.0];
+        self::assertFalse($category->isDirty());
+    }
+
+    public function testRestoringJsonArrayPreservesNestedObjectsAndArrays(): void
+    {
+        $value = ['details' => (object) [], 'options' => ['colour' => 'red'], 'tags' => []];
+        $category = new TypedCategory(['meta_array' => $value]);
+        self::assertTrue($category->save());
+        $category->meta_array = [];
+        $original = $category->getOriginal('meta_array');
+        self::assertIsArray($original);
+        self::assertInstanceOf(stdClass::class, $original['details']);
+        self::assertSame(['colour' => 'red'], $original['options']);
+        self::assertSame([], $original['tags']);
+
+        $category->meta_array = $original;
+        self::assertFalse($category->isDirty());
+        $original['details']->changed = true;
+        self::assertTrue($category->isDirty('meta_array'));
+        self::assertEquals($value, $category->getOriginal('meta_array'));
+    }
+
+    public function testExplicitDirtyOverridesAndOriginalsSurviveSerialisation(): void
+    {
+        $category = $this->createCategory('Original');
+        $category->name = 'Changed';
+        $restored = unserialize(serialize($category));
+        self::assertInstanceOf(App\Model\Category::class, $restored);
+        self::assertSame('Original', $restored->getOriginal('name'));
+        $restored->name = 'Original';
+        self::assertFalse($restored->isDirty());
+
+        $restored->markFieldDirty('name');
+        $restored->name = 'Original';
+        self::assertTrue($restored->isDirty('name'));
+        self::assertTrue($restored->update(false));
+        self::assertFalse($restored->isDirty());
+        $restored->clear();
+        self::assertSame([], $restored->getOriginal());
+        self::assertFalse($restored->isDirty());
+    }
+
+    public function testAcceptingAnUndefinedRatingClearsTheEdit(): void
+    {
+        $category = new TypedCategory(['rating' => NAN]);
+        $category->clearDirtyFields();
+        self::assertFalse($category->isDirty());
+        $category->rating = 0.0;
+        self::assertTrue($category->isDirty('rating'));
+        $category->rating = NAN;
+        self::assertFalse($category->isDirty('rating'));
+    }
+
+    public function testEquivalentCastValuesAndExplicitReset(): void
+    {
+        $category = new TypedCategory([
+            'code' => new CategoryCode('BOOK'),
+            'published_at' => new DateTimeImmutable('2026-12-18T11:00:00+01:00'),
+        ]);
+        self::assertTrue($category->save());
+        $category->code = new CategoryCode('BOOK');
+        $category->published_at = new DateTimeImmutable('2026-12-18T10:00:00Z');
+        self::assertFalse($category->isDirty());
+
+        $category->code = new CategoryCode('OTHER');
+        self::assertTrue($category->isDirty('code'));
+        $category->clearDirtyFields();
+        self::assertFalse($category->isDirty());
+        self::assertEquals(new CategoryCode('OTHER'), $category->getOriginal('code'));
+        self::assertSame(['book'], TypedCategory::pluck('code'));
+    }
+
+    public function testCustomScalarAndArrayCastsCompareStoredValues(): void
+    {
+        $category = new class (['name' => 'BOOK', 'meta_array' => ['red', 'blue']]) extends \Freshsauce\Model\Model {
+            protected static $_tableName = 'casted_categories';
+            protected static array $_casts = [
+                'name' => App\Model\LowercaseCast::class,
+                'meta_array' => App\Model\TagListCast::class,
+            ];
+        };
+        self::assertTrue($category->save());
+        $category->hydrate(['name' => 'book', 'meta_array' => ['blue', 'red']]);
+        self::assertSame([], $category->getDirty());
+        self::assertSame('BOOK', $category->getOriginal('name'));
+        self::assertSame(['red', 'blue'], $category->getOriginal('meta_array'));
+
+        $category->hydrate(['name' => 'NEW', 'meta_array' => ['green']]);
+        self::assertTrue($category->isFieldDirty('name'));
+        self::assertTrue($category->isFieldDirty('meta_array'));
+        self::assertTrue($category->save());
+        self::assertSame(['new'], $category::pluck('name'));
+        self::assertSame(['green'], $category::pluck('meta_array'));
+    }
+
+    public function testLegacySerialisedDirtyFieldsStillWrite(): void
+    {
+        $category = $this->createCategory('Original');
+        $category->__unserialize([
+            'data' => ['id' => $category->id, 'name' => 'Changed'],
+            'dirty' => ['name' => true],
+        ]);
+
+        $category->markFieldDirty('updated_at'); // Absent from the partial legacy payload.
+        self::assertSame(['name' => 'Changed'], $category->getDirty());
+        self::assertTrue($category->update(false));
+        self::assertArrayNotHasKey('updated_at', $category->getOriginal());
+        self::assertSame('Changed', $category->getOriginal('name'));
+        self::assertFalse($category->isDirty());
+    }
+
+    public function testFailedWritePreservesOriginalAndDirtyValues(): void
+    {
+        $category = $this->createCategory('Before');
+        self::assertTrue($category->delete());
+        $category->name = 'After';
+        self::assertFalse($category->update(false));
+        self::assertSame('Before', $category->getOriginal('name'));
+        self::assertSame(['name' => 'After'], $category->getDirty());
+    }
+
     public function testSerializationRoundTripPreservesValuesAndDirtyState(): void
     {
         $category = new App\Model\Category([
