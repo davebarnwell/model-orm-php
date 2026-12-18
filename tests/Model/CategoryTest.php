@@ -1076,20 +1076,22 @@ class CategoryTest extends TestCase
 
     public function testTransactionHelperRollsBackOnFailure(): void
     {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Force rollback');
+
         try {
             App\Model\Category::transaction(function (): void {
                 $category = new App\Model\Category([
                     'name' => 'Transactional rollback',
                 ]);
-                $category->save();
+                self::assertTrue($category->save());
+                self::assertSame(1, App\Model\Category::count());
 
                 throw new RuntimeException('Force rollback');
             });
-        } catch (RuntimeException $exception) {
-            self::assertSame('Force rollback', $exception->getMessage());
+        } finally {
+            self::assertSame(0, App\Model\Category::count());
         }
-
-        self::assertSame(0, App\Model\Category::count());
     }
 
     public function testManualTransactionWrappersOperateOnCurrentConnection(): void
