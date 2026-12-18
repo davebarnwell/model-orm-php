@@ -96,6 +96,8 @@ Checks one field, or all fields when called without arguments.
 
 Returns the last known value for a field, or an associative array of known values when called without arguments. Unknown names return `null`. Use `array_key_exists()` on the full map to distinguish unknown values from known nulls.
 
+PHP converts column names such as `'123'` to integer keys in the arrays returned by `getOriginal()` and `getDirty()`. Pass a string for an individual lookup, for example `getOriginal('123')`.
+
 ### `getDirty(): array`
 
 Returns the current PHP values of changed and manually marked attributes. Persistence still filters by known columns and primary key rules.

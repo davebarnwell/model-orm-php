@@ -75,7 +75,7 @@ class Model
      */
     protected $dirty;
 
-    /** @var array<string, mixed> Known values at the last sync, with JSON stored by value. */
+    /** @var array<array-key, mixed> Known values at the last sync, with JSON stored by value. */
     private array $original = [];
 
     /**
@@ -206,7 +206,7 @@ class Model
         return $name === null ? $this->getDirty() !== [] : $this->isFieldDirty($name);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public function getDirty(): array
     {
         $changes = [];
@@ -219,13 +219,13 @@ class Model
         return $changes;
     }
 
-    /** @return ($name is null ? array<string, mixed> : mixed) */
+    /** @return ($name is null ? array<array-key, mixed> : mixed) */
     public function getOriginal(?string $name = null): mixed
     {
         if ($name === null) {
             $values = [];
-            foreach (array_keys($this->original) as $field) {
-                $values[$field] = $this->getOriginal($field);
+            foreach ($this->original as $field => $value) {
+                $values[$field] = $this->snapshotValue((string) $field, $value);
             }
             return $values;
         }
@@ -578,7 +578,7 @@ class Model
     }
 
     /**
-     * @return array{data: \stdClass, dirty: \stdClass, original: array<string, mixed>}
+     * @return array{data: \stdClass, dirty: \stdClass, original: array<array-key, mixed>}
      */
     public function __serialize(): array
     {
@@ -590,7 +590,7 @@ class Model
     }
 
     /**
-     * @param array{data?: mixed, dirty?: mixed, original?: array<string, mixed>} $data
+     * @param array{data?: mixed, dirty?: mixed, original?: array<array-key, mixed>} $data
      *
      * @return void
      */

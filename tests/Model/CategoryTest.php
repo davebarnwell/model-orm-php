@@ -429,6 +429,18 @@ class CategoryTest extends TestCase
         self::assertSame([null], TypedCategory::pluck('quantity'));
     }
 
+    public function testNumericFieldNamesSurviveOriginalAndDirtyLookups(): void
+    {
+        $category = new TypedCategory();
+        $category->__set('123', 'before');
+        $category->clearDirtyFields();
+        $category->__set('123', 'after');
+
+        self::assertSame('before', $category->getOriginal('123'));
+        self::assertSame('before', $category->getOriginal()[123]);
+        self::assertSame([123 => 'after'], $category->getDirty());
+    }
+
     public function testNestedJsonChangesDoNotMutateOriginalValues(): void
     {
         $category = new TypedCategory(['meta_object' => (object) ['details' => (object) ['label' => 'old']]]);
