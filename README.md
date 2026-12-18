@@ -5,28 +5,18 @@ Model ORM for PHP
 [![Release](https://img.shields.io/github/v/release/davebarnwell/model-orm-php?display_name=tag)](https://github.com/davebarnwell/model-orm-php/releases)
 [![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 
-`Freshsauce\Model\Model` gives you the sweet spot between raw PDO and a full framework ORM: fast setup, familiar model-style workflows, and complete freedom to drop to SQL whenever you want.
+Model ORM is a PDO-based Active Record foundation for PHP libraries and applications. Extend `Freshsauce\Model\Model` to map a table to a PHP class. The ORM handles persistence, casts, change tracking and transactions. Your library adds the operations and rules its users need.
 
-If you want database-backed PHP models without pulling in a heavyweight stack, this library is built for that job.
+The runtime stays lightweight. You need PHP 8.4+, PDO and a supported database driver. There are no third-party runtime packages or framework requirements.
 
-## When it fits
+## What you can build on
 
-Use this library when you want:
+- Map columns to PHP values with cast maps, PHP attributes, backed enums and custom converters.
+- Inspect original values and pending edits, validate writes and configure automatic timestamps.
+- Query with finders, ordering and counters, or use parameterised SQL for joins and reports.
+- Use the same model API with MySQL/MariaDB, PostgreSQL and SQLite.
 
-- Active-record style models without adopting a full framework ORM
-- Direct access to SQL and PDO when convenience helpers stop helping
-- A small API surface that stays easy to understand in legacy or custom PHP apps
-
-Skip it if you need relationship graphs, migrations, or a chainable query builder comparable to framework ORMs.
-
-## Why teams pick it
-
-- Lightweight by design: point a model at a table and start reading and writing records.
-- PDO-first: keep the convenience methods, keep full access to SQL, keep control.
-- Framework-agnostic: use it in custom apps, legacy codebases, small services, or greenfield projects.
-- Productive defaults: CRUD helpers, dynamic finders, counters, hydration, and timestamp handling are ready out of the box.
-- Practical opt-ins: transaction helpers, configurable timestamp columns, and attribute casting stay lightweight but cover common app needs.
-- Portable across databases: exercised against MySQL/MariaDB, PostgreSQL, and SQLite.
+Each model maps to one table with a single primary key. Your package or host application manages schema migrations. A typed query builder and batched relationship loading are [planned](ROADMAP.md).
 
 ## Install in minutes
 
@@ -38,7 +28,7 @@ Requirements:
 
 - PHP `8.4+`
 - `ext-pdo`
-- A PDO driver such as `pdo_mysql` or `pdo_pgsql`
+- `pdo_mysql`, `pdo_pgsql` or `pdo_sqlite`
 
 ## Quick start
 
@@ -94,7 +84,29 @@ $loaded->save();
 $loaded->delete();
 ```
 
-That is the core promise of the library: minimal ceremony, direct results.
+## Building a library on top
+
+A catalogue package can give callers a `rename()` operation using the `Category` model above. The package decides what makes a name valid and when to skip a write. The ORM compares the new value with the loaded row.
+
+```php
+final class CatalogueCategory extends Category
+{
+    public function rename(string $name): void
+    {
+        $name = trim($name);
+        if ($name === '') {
+            throw new InvalidArgumentException('A category needs a name.');
+        }
+
+        $this->name = $name;
+        if ($this->isDirty('name') && !$this->save()) {
+            throw new RuntimeException('Could not rename the category.');
+        }
+    }
+}
+```
+
+Let the host configure the connection. Models share it by default. A package can also [isolate its connection](docs/guide.md#multiple-connections). Use documented model methods, validation hooks and `AttributeCast` implementations to extend behaviour. Classes under `Freshsauce\Model\Internal` are implementation details.
 
 ## Documentation
 
@@ -125,7 +137,9 @@ The base model gives you the methods most applications reach for first:
 - `commit()`
 - `rollBack()`
 
-If your table includes `created_at` and `updated_at`, they are populated automatically on insert and update.
+Use `getOriginal('name')` to read the last known value, `getDirty()` to inspect pending changes and `isDirty('name')` to check one field. Restoring its original value clears an ordinary edit. See [change tracking](docs/guide.md#object-state-helpers) for manual overrides and SQL defaults.
+
+By default, inserts set `created_at` and `updated_at` when present. Updates set only `updated_at` automatically.
 
 Timestamps are generated in UTC using the `Y-m-d H:i:s` format. SQLite stores those values as text, while MySQL/MariaDB and PostgreSQL accept them in timestamp-style columns.
 
@@ -136,10 +150,10 @@ Use the built-in transaction helper when several writes should succeed or fail t
 ```php
 Category::transaction(function (): void {
     $first = new Category(['name' => 'Sci-Fi']);
-    $first->save();
-
     $second = new Category(['name' => 'Fantasy']);
-    $second->save();
+    if (!$first->save() || !$second->save()) {
+        throw new RuntimeException('Could not save both categories.');
+    }
 });
 ```
 
@@ -344,9 +358,9 @@ Schema-qualified table names such as `reporting.categories` are supported for Po
 The repository includes:
 
 - PHPUnit coverage for core model behavior
-- PHPStan static analysis
+- PHPStan at maximum level with strict rules
 - PHP-CS-Fixer formatting checks
-- GitHub Actions CI for pushes and pull requests
+- GitHub Actions checks on pull requests and pushes to `main` across PHP 8.4–8.6, MariaDB, PostgreSQL and SQLite
 - Automatic `vYY.MM.DD.n` CalVer tags and GitHub releases for pushes to `main`
 
 ## Learn more

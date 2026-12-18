@@ -6,7 +6,7 @@ Thanks for contributing to `model-orm-php`. The project aims to stay small, prac
 
 - Keep changes focused and easy to review.
 - Preserve backward compatibility where practical, or call out breaking behavior clearly.
-- Favor direct, readable PDO-centered code over extra abstraction.
+- Design for other libraries to build on. Keep database behaviour reusable and put domain rules in consuming packages. Exercise new extension points through documented APIs in an example model.
 - Update tests and docs when public behavior changes.
 
 ## Local setup
@@ -95,6 +95,7 @@ Before opening a pull request:
 - Run PHPUnit for the database setup you changed or relied on.
 - Run PHPStan and the formatting check.
 - Update documentation when API behavior, setup, or migration guidance changes.
+- For each phase, compare the README with the public API, Composer requirements and CI matrix. Update the scope, limitations and examples as features ship, keeping proposed APIs in the roadmap.
 
 When opening a pull request:
 

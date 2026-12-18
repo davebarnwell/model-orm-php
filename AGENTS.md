@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Project Direction
+- Treat this ORM as a reusable PDO foundation for other PHP libraries. Keep domain rules and framework integrations in consuming packages. Preserve documented extension points and test new ones from a consumer's perspective.
+- Recheck README capabilities, limits, dependencies and examples as each phase lands. Distinguish shipped APIs from proposals in ROADMAP.md.
+
 ## Project Structure & Module Organization
 - `src/` holds the library source (primary entry: `src/Model/Model.php`) under the `Freshsauce\\` namespace.
 - `tests/` contains PHPUnit tests (e.g., `tests/Model/CategoryTest.php`).

@@ -1,6 +1,8 @@
-# Lightweight ORM roadmap
+# Model ORM roadmap
 
-Keep the library usable with PHP and PDO alone. Optional tooling belongs in development dependencies. The phase numbers below refer to the typed ORM roadmap. The earlier roadmap delivered its CRUD, validation, timestamp, transaction and basic casting work.
+The goal is a reusable database foundation for other PHP libraries. A package should be able to build its own domain API on documented model operations, casts and hooks while its host configures the database. Keep the runtime usable with PHP, PDO and a driver alone. Optional tooling belongs in development dependencies.
+
+For each phase, ask what another library could implement using the public API. Keep shared persistence behaviour in the ORM and leave domain policy and framework integration to consumers. Demonstrate new extension points with a downstream model and check its inferred types. The [README](README.md) describes current capabilities. The phases below include planned work.
 
 | Phase | Scope |
 | --- | --- |
