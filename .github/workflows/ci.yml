@@ -22,6 +22,14 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Check generated model against the fixture schema
+        env:
+          MODEL_ORM_DSN: sqlite:${{ runner.temp }}/model-check.sqlite
+        run: |
+          php -r '(new PDO(getenv("MODEL_ORM_DSN")))->exec("CREATE TABLE coded_categories (code INTEGER PRIMARY KEY, name TEXT)");'
+          bin/model-generate --check tests/Fixtures/Generated/CodedCategoryBase.php \
+            coded_categories 'Tests\Fixtures\Generated\CodedCategoryBase'
+
       - name: Static analysis
         run: vendor/bin/phpstan analyse -c phpstan.neon
 
