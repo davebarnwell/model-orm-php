@@ -70,7 +70,7 @@ Returns `true` when data is present, otherwise throws `MissingDataException`.
 
 ### `hydrate(array $data): void`
 
-Maps known table columns from the input array onto the model. Unknown keys are ignored. Only supplied fields are marked dirty. Omitted columns retain SQL defaults on insert unless automatically timestamped.
+Maps known table columns from the input array onto the model. Unknown keys are ignored. Supplied fields are compared with known originals. On new models every supplied field counts as dirty, including explicit nulls. Omitted columns retain SQL defaults on insert unless automatically timestamped.
 
 ### `clear(): void`
 
@@ -82,15 +82,27 @@ Returns an associative array of known table columns and their current values.
 
 ### `markFieldDirty(string $name): void`
 
-Marks a field dirty manually.
+Forces a field to be written even when it matches the original. A successful write or explicit reset clears the override.
 
 ### `isFieldDirty(string $name): bool`
 
-Returns whether a field is dirty.
+Returns whether a field differs from its original value or has been forced dirty.
+
+### `isDirty(?string $name = null): bool`
+
+Checks one field, or all fields when called without arguments.
+
+### `getOriginal(?string $name = null): mixed`
+
+Returns the last known value for a field, or an associative array of known values when called without arguments. Unknown names return `null`. Use `array_key_exists()` on the full map to distinguish unknown values from known nulls.
+
+### `getDirty(): array`
+
+Returns the current PHP values of changed and manually marked attributes. Persistence still filters by known columns and primary key rules.
 
 ### `clearDirtyFields(): void`
 
-Clears the dirty-field tracking state.
+Accepts the current values as the baseline and removes manual dirty flags without writing to the database.
 
 ### `__sleep()`
 
@@ -98,7 +110,7 @@ Serialises the `data` and `dirty` properties.
 
 ### `__serialize(): array`
 
-Returns a normalised serialisable payload containing `data` and `dirty`.
+Returns a payload containing `data`, `dirty` and `original`. The legacy two-key payload can still be read.
 
 ### `__unserialize(array $data): void`
 
@@ -115,7 +127,7 @@ Behavior:
 - in strict mode, resolves the name against real fields first
 - creates the internal data object on first assignment
 - applies configured attribute casts before storing the value
-- marks the field as dirty
+- compares the assigned value with the original, preserving manual dirty flags
 
 ### `__get(string $name): mixed`
 
@@ -226,7 +238,8 @@ Behavior:
 - auto-fills the configured update timestamp column when enabled and the field exists
 - runs `validateForSave()` and `validateForUpdate()`
 - updates only dirty known fields
-- returns `false` when there are no dirty fields to write
+- returns `false` for an untouched model when no timestamp is applied
+- checks row existence for an explicit but unchanged assignment, preserving successful no-op updates without issuing an SQL `UPDATE`
 - treats zero changed rows as success when the target row still exists
 
 ### `delete()`

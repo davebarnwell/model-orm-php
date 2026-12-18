@@ -235,7 +235,7 @@ Update behavior:
 - the configured updated timestamp column is refreshed automatically when it exists
 - `update(false)` disables automatic timestamp updates
 - only dirty known fields are included in the SQL `SET` clause
-- `update()` returns `false` when there is nothing dirty to write
+- `update(false)` returns `false` for an untouched model. If an assignment matches the original, it checks whether the row exists and skips the SQL update
 - a no-op update still returns `true` when the row exists and the database reports zero changed rows
 
 `save()` uses update when the primary key has any non-`null` value, including `0` and `'0'`.
@@ -495,14 +495,31 @@ Useful instance helpers:
 - `dataPresent()`: same check, but throws `MissingDataException` when absent
 - `markFieldDirty($name)`: manually mark a field dirty
 - `isFieldDirty($name)`: check whether a field will be written on save
-- `clearDirtyFields()`: reset dirty tracking
+- `clearDirtyFields()`: accept current values as the baseline without saving
 - `clear()`: set all known columns to `null` and clear dirty flags
 - `toArray()`: export known columns as an associative array
+
+### Inspecting and reverting edits
+
+```php
+$category = Category::getById(1) ?? throw new RuntimeException('Missing category');
+$original = $category->name;
+$category->name = 'Updated';
+$changes = $category->getDirty();
+$category->name = $original;
+$category->isDirty('name'); // false
+```
+
+`getOriginal()` returns known values from the last load, successful write or explicit reset. Use `getOriginal('name')` for one field. A new model has no originals. After an insert, omitted columns remain unknown until reloaded, so assigning `null` can still override a database default.
+
+`isDirty()` checks for any changes. Reverting an edit removes it from `getDirty()` unless you called `markFieldDirty()`. A failed save retains both the originals and the pending edits. `clear()` discards the baseline. Automatic timestamps may still change during a save.
+
+JSON casts track nested edits by value. To edit an array property, copy it to a local variable, modify it and assign it back. Use immutable objects with custom converters and replace the value to edit it. The ORM compares replacements using their stored representation.
 
 Serialisation is supported:
 
 - `serialize()` and `unserialize()` preserve values
-- dirty state is preserved across serialisation round-trips
+- dirty state and original values are preserved across serialisation round-trips
 
 ## Transactions
 

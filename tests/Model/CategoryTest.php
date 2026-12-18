@@ -400,6 +400,122 @@ class CategoryTest extends TestCase
         self::assertFalse($category->isFieldDirty('name'));
     }
 
+    public function testOriginalValuesFollowSuccessfulWritesAndReverts(): void
+    {
+        $category = new TypedCategory(['name' => 'First', 'rating' => '4.5']);
+        self::assertSame([], $category->getOriginal());
+        self::assertSame(['name' => 'First', 'rating' => 4.5], $category->getDirty());
+        self::assertTrue($category->save());
+        self::assertSame($category->id, $category->getOriginal('id'));
+        self::assertFalse($category->isDirty());
+
+        $category->name = 'Second';
+        $category->hydrate(['rating' => '4.5']);
+        self::assertSame('First', $category->getOriginal('name'));
+        self::assertSame(['name' => 'Second'], $category->getDirty());
+        $category->name = 'First';
+        self::assertFalse($category->isDirty('name'));
+        self::assertSame([], $category->getDirty());
+
+        $category->name = 'Third';
+        self::assertTrue($category->save());
+        self::assertSame('Third', $category->getOriginal('name'));
+        self::assertFalse($category->isDirty());
+
+        // The database default was never read back. Explicit null must still be written.
+        $category->quantity = null;
+        self::assertTrue($category->isDirty('quantity'));
+        self::assertTrue($category->save());
+        self::assertSame([null], TypedCategory::pluck('quantity'));
+    }
+
+    public function testNestedJsonChangesDoNotMutateOriginalValues(): void
+    {
+        $category = new TypedCategory(['meta_object' => (object) ['details' => (object) ['label' => 'old']]]);
+        self::assertTrue($category->save());
+        $loaded = TypedCategory::first();
+        self::assertNotNull($loaded);
+        $metadata = $loaded->meta_object;
+        self::assertInstanceOf(stdClass::class, $metadata);
+        self::assertInstanceOf(stdClass::class, $metadata->details);
+        $metadata->details->label = 'new';
+        self::assertTrue($loaded->isFieldDirty('meta_object'));
+        $original = $loaded->getOriginal('meta_object');
+        self::assertInstanceOf(stdClass::class, $original);
+        self::assertInstanceOf(stdClass::class, $original->details);
+        self::assertSame('old', $original->details->label);
+        $original->details->label = 'external';
+        $metadata->details->label = 'old';
+        self::assertFalse($loaded->isDirty());
+        $metadata->details->label = 'saved';
+        self::assertTrue($loaded->save());
+        self::assertEquals($metadata, TypedCategory::first()?->meta_object);
+        self::assertFalse($loaded->isDirty());
+    }
+
+    public function testExplicitDirtyOverridesAndOriginalsSurviveSerialisation(): void
+    {
+        $category = $this->createCategory('Original');
+        $category->name = 'Changed';
+        $restored = unserialize(serialize($category));
+        self::assertInstanceOf(App\Model\Category::class, $restored);
+        self::assertSame('Original', $restored->getOriginal('name'));
+        $restored->name = 'Original';
+        self::assertFalse($restored->isDirty());
+
+        $restored->markFieldDirty('name');
+        $restored->name = 'Original';
+        self::assertTrue($restored->isDirty('name'));
+        self::assertTrue($restored->update(false));
+        self::assertFalse($restored->isDirty());
+        $restored->clear();
+        self::assertSame([], $restored->getOriginal());
+        self::assertFalse($restored->isDirty());
+    }
+
+    public function testEquivalentCastValuesAndExplicitReset(): void
+    {
+        $category = new TypedCategory([
+            'code' => new CategoryCode('BOOK'),
+            'published_at' => new DateTimeImmutable('2026-12-18T11:00:00+01:00'),
+        ]);
+        self::assertTrue($category->save());
+        $category->code = new CategoryCode('BOOK');
+        $category->published_at = new DateTimeImmutable('2026-12-18T10:00:00Z');
+        self::assertFalse($category->isDirty());
+
+        $category->code = new CategoryCode('OTHER');
+        self::assertTrue($category->isDirty('code'));
+        $category->clearDirtyFields();
+        self::assertFalse($category->isDirty());
+        self::assertEquals(new CategoryCode('OTHER'), $category->getOriginal('code'));
+        self::assertSame(['book'], TypedCategory::pluck('code'));
+    }
+
+    public function testLegacySerialisedDirtyFieldsStillWrite(): void
+    {
+        $category = $this->createCategory('Original');
+        $category->__unserialize([
+            'data' => ['id' => $category->id, 'name' => 'Changed'],
+            'dirty' => ['name' => true],
+        ]);
+
+        self::assertSame(['name' => 'Changed'], $category->getDirty());
+        self::assertTrue($category->update(false));
+        self::assertSame('Changed', $category->getOriginal('name'));
+        self::assertFalse($category->isDirty());
+    }
+
+    public function testFailedWritePreservesOriginalAndDirtyValues(): void
+    {
+        $category = $this->createCategory('Before');
+        self::assertTrue($category->delete());
+        $category->name = 'After';
+        self::assertFalse($category->update(false));
+        self::assertSame('Before', $category->getOriginal('name'));
+        self::assertSame(['name' => 'After'], $category->getDirty());
+    }
+
     public function testSerializationRoundTripPreservesValuesAndDirtyState(): void
     {
         $category = new App\Model\Category([
