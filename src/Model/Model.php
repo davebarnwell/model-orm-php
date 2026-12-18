@@ -46,6 +46,8 @@ use Freshsauce\Model\Internal\TableMetadata;
  */
 class Model
 {
+    private const int JSON_MAX_DEPTH = 512;
+
     // Class configuration
 
     /**
@@ -250,7 +252,7 @@ class Model
         if (!is_array($value) && !is_object($value)) {
             return $value;
         }
-        if ($depth >= 512) {
+        if ($depth >= self::JSON_MAX_DEPTH) {
             throw new ModelException("Recursive or excessively deep JSON value for [$field].");
         }
         if (is_object($value) && (!$value instanceof \stdClass || $value instanceof \JsonSerializable)) {
@@ -2074,7 +2076,8 @@ class Model
     protected function decodeJsonValue(string $field, string $value, bool $assoc): mixed
     {
         try {
-            return json_decode($value, $assoc, 512, JSON_THROW_ON_ERROR);
+            // Decoding needs one more level than encoding for the innermost value.
+            return json_decode($value, $assoc, self::JSON_MAX_DEPTH + 1, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new ModelException(
                 'Unable to decode JSON for [' . $field . '] on model ' . static::class . ': ' . $exception->getMessage(),
@@ -2098,7 +2101,7 @@ class Model
     private function encodeJsonWithFlags(string $field, mixed $value, int $flags): string
     {
         try {
-            return json_encode($value, JSON_THROW_ON_ERROR | $flags);
+            return json_encode($value, JSON_THROW_ON_ERROR | $flags, self::JSON_MAX_DEPTH);
         } catch (\JsonException $exception) {
             throw new ModelException(
                 'Unable to encode JSON for [' . $field . '] on model ' . static::class . ': ' . $exception->getMessage(),

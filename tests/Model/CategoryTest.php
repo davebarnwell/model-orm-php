@@ -513,6 +513,23 @@ class CategoryTest extends TestCase
         }
     }
 
+    public function testJsonAtTheEncoderLimitCanBeSavedAndReadBack(): void
+    {
+        // One object and 511 arrays are valid input to PHP's JSON encoder.
+        $tree = 'leaf';
+        for ($i = 0; $i < 511; ++$i) {
+            $tree = [$tree];
+        }
+        $metadata = new ArrayObject(['tree' => $tree]);
+        $category = new TypedCategory(['meta_object' => $metadata]);
+        self::assertTrue($category->save());
+        self::assertFalse($category->isDirty());
+        self::assertSame(
+            json_encode($metadata, JSON_THROW_ON_ERROR),
+            json_encode(TypedCategory::first()?->meta_object, JSON_THROW_ON_ERROR)
+        );
+    }
+
     public function testJsonArrayEditsCompareTheEncodedSignOfZero(): void
     {
         $category = new TypedCategory(['meta_array' => [0.0]]);
